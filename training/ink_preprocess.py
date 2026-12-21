@@ -60,7 +60,61 @@ def load_jsonl(paths: Iterable[str | Path]) -> list[dict]:
 
 
 def to_strokes(rec: dict) -> Strokes:
+    if "segments" in rec:  # from a photo crop, see load_bitmap_csv
+        return list(rec["segments"])
     return [np.asarray(s, dtype=np.float32)[:, :2] for s in rec["strokes"] if len(s)]
+
+
+def bitmap_to_segments(mask: np.ndarray) -> np.ndarray:
+    """Turn a binary ink image (non-zero = ink) into short line segments along
+    its skeleton, shape (M, 2, 2) as (x, y) pairs.
+
+    Pen on paper is thinner or thicker than finger ink depending on the pen
+    and the photo. Thinning to a 1-px skeleton and then redrawing it with the
+    same rasterizer as finger strokes makes both look alike to the model.
+    """
+    from skimage.morphology import skeletonize
+
+    h, w = mask.shape
+    if max(h, w) > 64:  # fewer, longer segments: same look, much faster
+        f = 64 / max(h, w)
+        mask = np.asarray(Image.fromarray(mask).resize(
+            (max(1, round(w * f)), max(1, round(h * f))), Image.Resampling.BOX))
+        mask = (mask > 60).astype(np.uint8)
+    sk = skeletonize(mask > 0)
+    ys, xs = np.nonzero(sk)
+    if len(xs) == 0:
+        return np.zeros((0, 2, 2), np.float32)
+    on = set(zip(ys.tolist(), xs.tolist()))
+    segs = []
+    for y, x in on:
+        # each neighbour pair once: right, down, down-right, down-left
+        for dy, dx in ((0, 1), (1, 0), (1, 1), (1, -1)):
+            if (y + dy, x + dx) in on:
+                segs.append(((x, y), (x + dx, y + dy)))
+    if not segs:  # isolated pixels, e.g. a dot
+        segs = [((x, y), (x, y)) for y, x in on]
+    return np.asarray(segs, np.float32)
+
+
+def load_bitmap_csv(csv_path: str | Path) -> list[dict]:
+    """Read crops written by forms/extract_form.py (labels.csv next to them)."""
+    import csv
+
+    from PIL import Image as _Image
+
+    csv_path = Path(csv_path)
+    out = []
+    with open(csv_path, encoding="utf-8") as f:
+        for row in csv.DictReader(f):
+            if row["label"] not in LABEL_TO_INDEX:
+                continue
+            mask = np.asarray(_Image.open(csv_path.parent / row["path"]).convert("L"))
+            segs = bitmap_to_segments(mask)
+            if len(segs):
+                out.append({"label": row["label"], "writer": row["writer"],
+                            "segments": segs, "source": "paper"})
+    return out
 
 
 def augment(strokes: Strokes, rng: random.Random) -> Strokes:
@@ -79,13 +133,16 @@ def augment(strokes: Strokes, rng: random.Random) -> Strokes:
     allpts = np.concatenate(strokes)
     centre = allpts.mean(axis=0)
     scale = max(np.ptp(allpts, axis=0).max(), 1.0)
+    noise = np.random.default_rng(rng.randrange(1 << 30))
+    # Point jitter only for finger strokes; skeleton segments share endpoints
+    # and would come apart.
+    jitter = 0.006 * scale if all(len(st) > 2 for st in strokes) else 0.0
     out = []
     for st in strokes:
         p = (st - centre) @ m.T + centre
-        p = p + np.random.default_rng(rng.randrange(1 << 30)).normal(
-            0, 0.006 * scale, p.shape
-        ).astype(np.float32)
-        out.append(p)
+        if jitter:
+            p = p + noise.normal(0, jitter, p.shape).astype(np.float32)
+        out.append(p.astype(np.float32))
     return out
 
 
@@ -113,6 +170,10 @@ def rasterize(strokes: Strokes, size: int = IMG) -> np.ndarray:
             x, y = pts[0]
             r = w / 2
             draw.ellipse([x - r, y - r, x + r, y + r], fill=255)
+        elif len(pts) == 2:  # skeleton segment or 2-point stroke
+            draw.line(pts, fill=255, width=w)
+            for x, y in pts:
+                draw.ellipse([x - w / 2, y - w / 2, x + w / 2, y + w / 2], fill=255)
         else:
             draw.line(pts, fill=255, width=w, joint="curve")
             for x, y in (pts[0], pts[-1]):

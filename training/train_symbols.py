@@ -1,7 +1,7 @@
 """Train the on-device symbol classifier and export it to TensorFlow Lite.
 
 Usage (locally or in Colab/Kaggle):
-    python train_symbols.py --data path/to/*.jsonl --out out/
+    python train_symbols.py --data path/to/*.jsonl --images crops/labels.csv --out out/
 
 Outputs:
     out/symbols.tflite   model for the Flutter app (tflite_flutter)
@@ -25,7 +25,8 @@ from pathlib import Path
 import numpy as np
 import tensorflow as tf
 
-from ink_preprocess import IMG, LABELS, build_arrays, load_jsonl, split_by_writer
+from ink_preprocess import (IMG, LABELS, build_arrays, load_bitmap_csv, load_jsonl,
+                             split_by_writer)
 
 
 def build_model(n_classes: int) -> tf.keras.Model:
@@ -51,7 +52,9 @@ def build_model(n_classes: int) -> tf.keras.Model:
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--data", nargs="+", required=True, help=".jsonl files or globs")
+    ap.add_argument("--data", nargs="*", default=[], help="finger-ink .jsonl files or globs")
+    ap.add_argument("--images", nargs="*", default=[],
+                    help="labels.csv files from forms/extract_form.py (paper photos)")
     ap.add_argument("--out", default="out")
     ap.add_argument("--epochs", type=int, default=40)
     ap.add_argument("--augment", type=int, default=8, help="augmented copies per sample")
@@ -59,8 +62,12 @@ def main() -> None:
 
     paths = sorted({p for pattern in args.data for p in glob.glob(pattern)})
     samples = load_jsonl(paths)
+    n_ink = len(samples)
+    for csv_path in args.images:
+        samples += load_bitmap_csv(csv_path)
     if not samples:
-        raise SystemExit("No usable samples found in: " + ", ".join(args.data))
+        raise SystemExit("No usable samples found")
+    print(f"finger samples: {n_ink}, paper samples: {len(samples) - n_ink}")
     counts = Counter(s["label"] for s in samples)
     missing = [l for l in LABELS if l not in counts]
     print(f"{len(samples)} samples from {len(paths)} files, "
