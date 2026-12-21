@@ -12,6 +12,9 @@
   header { padding: 10px 14px; background: var(--teal); color: #fff; display: flex; align-items: center; gap: 8px; }
   header h1 { font-size: 17px; margin: 0; flex: 1; }
   header .stat { font-size: 13px; opacity: .9; text-align: right; }
+  .dev { display: flex; border: 1px solid rgba(255,255,255,.6); border-radius: 8px; overflow: hidden; }
+  .dev button { border: 0; border-radius: 0; padding: 6px 9px; font-size: 13px; background: transparent; color: #fff; }
+  .dev button.on { background: #fff; color: var(--teal); font-weight: 600; }
   #prompt { text-align: center; padding: 6px 0 0; }
   #prompt .ask { font-size: 14px; }
   #glyph { font-size: 64px; font-weight: 700; line-height: 1.1; font-family: "Noto Sans Bengali", "Noto Sans Math", "Cambria Math", serif; }
@@ -38,6 +41,7 @@
     <ul>
       <li>উপরে যে চিহ্ন দেখাবে, নিচের সাদা বক্সে আঙুল দিয়ে সেটা লিখুন।</li>
       <li>পরীক্ষার খাতায় যেভাবে লেখেন সেভাবেই লিখুন, সুন্দর করার দরকার নেই।</li>
+      <li>স্টাইলাস (টাচস্ক্রিন কলম) থাকলে উপরের বোতামে "স্টাইলাস" বেছে কিছু রাউন্ড সেটা দিয়েও লিখুন।</li>
       <li>এক রাউন্ডে ৬৩টা চিহ্ন, ৬ থেকে ৭ মিনিট। সম্ভব হলে ৩ রাউন্ড দিন।</li>
     </ul>
     <p style="font-size:13px;color:#546e7a">শুধু লেখার দাগ জমা হয়। নাম, ফোন নম্বর বা অন্য কোনো ব্যক্তিগত তথ্য নেওয়া হয় না।</p>
@@ -47,6 +51,9 @@
 
 <header>
   <h1>Leela Math</h1>
+  <div class="dev" title="কী দিয়ে লিখছেন">
+    <button id="devFinger">আঙুল</button><button id="devStylus">স্টাইলাস</button>
+  </div>
   <div class="stat"><div id="round"></div><div id="count"></div></div>
 </header>
 <div id="prompt">
@@ -125,6 +132,14 @@ let saved = Number(store.getItem("lm_saved") || 0);
 let round = Number(store.getItem("lm_round") || 1);
 let pending = JSON.parse(store.getItem("lm_pending") || "[]"); // not yet uploaded
 let queue = shuffle(SYMBOLS.slice());
+let inputDevice = store.getItem("lm_input") || "finger";
+let penSeen = false;      // an active pen was used: ignore touches (palm rejection)
+let lastPointerType = null;
+function setDevice(d) {
+  inputDevice = d; store.setItem("lm_input", d);
+  $("devFinger").classList.toggle("on", d === "finger");
+  $("devStylus").classList.toggle("on", d === "stylus");
+}
 
 function shuffle(a) {
   for (let i = a.length - 1; i > 0; i--) {
@@ -175,7 +190,10 @@ function point(e) {
 
 canvas.addEventListener("pointerdown", (e) => {
   if (activeId !== null) return;           // one finger at a time
+  if (e.pointerType === "pen") penSeen = true;
+  if (penSeen && e.pointerType === "touch") return;  // resting palm
   activeId = e.pointerId;
+  lastPointerType = e.pointerType;
   canvas.setPointerCapture(e.pointerId);
   strokes.push([point(e)]);
   redraw(); e.preventDefault();
@@ -208,7 +226,9 @@ async function flush() {
   if (flushing || !pending.length) return showStatus();
   flushing = true;
   try {
-    const batch = pending.slice(0, 20);
+    // Bulk insert needs identical keys in every row; older queued rows may
+    // predate newer columns.
+    const batch = pending.slice(0, 20).map((r) => ({ input: null, pointer_type: null, ...r }));
     const res = await fetch(`${SUPABASE_URL}/rest/v1/${TABLE}`, {
       method: "POST",
       headers: {
@@ -254,6 +274,8 @@ $("save").addEventListener("click", () => {
     canvas: [Math.round(r.width), Math.round(r.height)],
     strokes,
     source: "web",
+    input: inputDevice,
+    pointer_type: ["touch", "pen", "mouse"].includes(lastPointerType) ? lastPointerType : null,
     user_agent: navigator.userAgent.slice(0, 300),
   });
   saved++;
@@ -267,6 +289,9 @@ $("save").addEventListener("click", () => {
 $("skip").addEventListener("click", () => { queue.push(queue.shift()); clearPad(); show(); });
 $("undo").addEventListener("click", () => { strokes.pop(); if (!strokes.length) t0 = null; redraw(); });
 $("clear").addEventListener("click", clearPad);
+$("devFinger").addEventListener("click", () => setDevice("finger"));
+$("devStylus").addEventListener("click", () => setDevice("stylus"));
+setDevice(inputDevice);
 $("start").addEventListener("click", () => { $("intro").classList.add("hidden"); store.setItem("lm_seen", "1"); resize(); });
 
 function alertRound() {

@@ -23,7 +23,7 @@ PAGE = 1000
 
 def fetch(url: str, key: str, after_id: int) -> list[dict]:
     q = (f"{url.rstrip('/')}/rest/v1/math_ink_samples"
-         f"?select=id,label,writer,canvas,strokes,created_at"
+         f"?select=id,label,writer,canvas,strokes,created_at,input,pointer_type"
          f"&id=gt.{after_id}&order=id.asc&limit={PAGE}")
     req = urllib.request.Request(q, headers={"apikey": key})
     with urllib.request.urlopen(req, timeout=60) as r:
