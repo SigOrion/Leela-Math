@@ -28,6 +28,9 @@ LABELS = [
     "plus", "minus", "times", "div", "eq", "lt", "gt", "percent", "colon",
     "slash", "lparen", "rparen", "sqrt",
     "var_x", "var_y", "pi",
+    "neq", "le", "ge", "pm", "therefore", "because", "deg", "angle", "triangle", "theta",
+    "cap_a", "cap_b", "cap_c", "cap_d", "lbrack", "rbrack", "lbrace", "rbrace", "comma", "taka",
+    "var_a", "var_b", "var_c", "var_n", "var_r", "var_t", "var_z",
 ]
 LABEL_TO_INDEX = {name: i for i, name in enumerate(LABELS)}
 
