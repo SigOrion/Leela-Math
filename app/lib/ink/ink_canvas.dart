@@ -1,0 +1,166 @@
+import 'package:flutter/material.dart';
+
+import 'ink_models.dart';
+
+/// Holds the strokes drawn on an [InkCanvas] and notifies listeners on change.
+class InkController extends ChangeNotifier {
+  final List<InkStroke> _strokes = [];
+  final Stopwatch _clock = Stopwatch();
+
+  List<InkStroke> get strokes => List.unmodifiable(_strokes);
+  bool get isEmpty => _strokes.isEmpty;
+
+  void _begin(Offset p) {
+    if (!_clock.isRunning) _clock.start();
+    final stroke = InkStroke()
+      ..points.add(InkPoint(p.dx, p.dy, _clock.elapsedMilliseconds));
+    _strokes.add(stroke);
+    notifyListeners();
+  }
+
+  void _extend(Offset p) {
+    if (_strokes.isEmpty) return;
+    final pts = _strokes.last.points;
+    final last = pts.last;
+    // Skip points that barely moved; keeps files small without losing shape.
+    if ((p.dx - last.x).abs() < 0.5 && (p.dy - last.y).abs() < 0.5) return;
+    pts.add(InkPoint(p.dx, p.dy, _clock.elapsedMilliseconds));
+    notifyListeners();
+  }
+
+  void undo() {
+    if (_strokes.isEmpty) return;
+    _strokes.removeLast();
+    notifyListeners();
+  }
+
+  void clear() {
+    _strokes.clear();
+    _clock
+      ..stop()
+      ..reset();
+    notifyListeners();
+  }
+
+  InkSample snapshot() => InkSample(List.of(_strokes));
+}
+
+/// A finger-writing surface. Uses a raw [Listener] so every pointer move is
+/// captured with low latency and without gesture-arena delays.
+class InkCanvas extends StatefulWidget {
+  final InkController controller;
+  final Color inkColor;
+  final double strokeWidth;
+
+  /// Draws a faint baseline guide, helps users write at a consistent size.
+  final bool showGuides;
+
+  const InkCanvas({
+    super.key,
+    required this.controller,
+    this.inkColor = Colors.black87,
+    this.strokeWidth = 4,
+    this.showGuides = true,
+  });
+
+  @override
+  State<InkCanvas> createState() => _InkCanvasState();
+}
+
+class _InkCanvasState extends State<InkCanvas> {
+  int? _activePointer;
+
+  @override
+  Widget build(BuildContext context) {
+    return Listener(
+      behavior: HitTestBehavior.opaque,
+      onPointerDown: (e) {
+        // Only one finger writes at a time; ignore palm/second touches.
+        if (_activePointer != null) return;
+        _activePointer = e.pointer;
+        widget.controller._begin(e.localPosition);
+      },
+      onPointerMove: (e) {
+        if (e.pointer != _activePointer) return;
+        widget.controller._extend(e.localPosition);
+      },
+      onPointerUp: (e) {
+        if (e.pointer == _activePointer) _activePointer = null;
+      },
+      onPointerCancel: (e) {
+        if (e.pointer == _activePointer) _activePointer = null;
+      },
+      child: AnimatedBuilder(
+        animation: widget.controller,
+        builder: (context, _) => CustomPaint(
+          painter: _InkPainter(
+            strokes: widget.controller.strokes,
+            color: widget.inkColor,
+            width: widget.strokeWidth,
+            showGuides: widget.showGuides,
+          ),
+          size: Size.infinite,
+        ),
+      ),
+    );
+  }
+}
+
+class _InkPainter extends CustomPainter {
+  final List<InkStroke> strokes;
+  final Color color;
+  final double width;
+  final bool showGuides;
+
+  _InkPainter({
+    required this.strokes,
+    required this.color,
+    required this.width,
+    required this.showGuides,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (showGuides) {
+      final guide = Paint()
+        ..color = Colors.blueGrey.withOpacity(0.25)
+        ..strokeWidth = 1;
+      final base = size.height * 0.75;
+      canvas.drawLine(Offset(0, base), Offset(size.width, base), guide);
+      canvas.drawLine(
+        Offset(0, size.height * 0.25),
+        Offset(size.width, size.height * 0.25),
+        guide,
+      );
+    }
+
+    final paint = Paint()
+      ..color = color
+      ..strokeWidth = width
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round
+      ..style = PaintingStyle.stroke;
+
+    for (final s in strokes) {
+      final pts = s.points;
+      if (pts.isEmpty) continue;
+      if (pts.length == 1) {
+        canvas.drawCircle(
+          Offset(pts.first.x, pts.first.y),
+          width / 2,
+          paint..style = PaintingStyle.fill,
+        );
+        paint.style = PaintingStyle.stroke;
+        continue;
+      }
+      final path = Path()..moveTo(pts.first.x, pts.first.y);
+      for (var i = 1; i < pts.length; i++) {
+        path.lineTo(pts[i].x, pts[i].y);
+      }
+      canvas.drawPath(path, paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _InkPainter old) => true;
+}
