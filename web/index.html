@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Leela Math · হাতের লেখার নমুনা</title>
+<style>
+  :root { --teal: #00796b; --line: #cfd8dc; --text: #263238; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; font-family: "Noto Sans Bengali", "Hind Siliguri", system-ui, sans-serif; color: var(--text); background: #f4f7f7; }
+  body { display: flex; flex-direction: column; overscroll-behavior: none; }
+  header { padding: 10px 14px; background: var(--teal); color: #fff; display: flex; align-items: center; gap: 8px; }
+  header h1 { font-size: 17px; margin: 0; flex: 1; }
+  header .stat { font-size: 13px; opacity: .9; text-align: right; }
+  .dev { display: flex; border: 1px solid rgba(255,255,255,.6); border-radius: 8px; overflow: hidden; }
+  .dev button { border: 0; border-radius: 0; padding: 6px 9px; font-size: 13px; background: transparent; color: #fff; }
+  .dev button.on { background: #fff; color: var(--teal); font-weight: 600; }
+  #prompt { text-align: center; padding: 6px 0 0; }
+  #prompt .ask { font-size: 14px; }
+  #glyph { font-size: 64px; font-weight: 700; line-height: 1.1; font-family: "Noto Sans Bengali", "Noto Sans Math", "Cambria Math", serif; }
+  #hint { font-size: 13px; min-height: 18px; color: #546e7a; }
+  #padWrap { flex: 1; padding: 8px 12px; min-height: 200px; }
+  canvas { width: 100%; height: 100%; background: #fff; border: 1px solid var(--line); border-radius: 12px; touch-action: none; display: block; }
+  .bar { display: flex; gap: 8px; padding: 0 12px 12px; }
+  button { font: inherit; font-size: 15px; border-radius: 10px; padding: 12px 10px; border: 1px solid var(--line); background: #fff; color: var(--text); }
+  button.primary { background: var(--teal); color: #fff; border-color: var(--teal); flex: 1; font-weight: 600; }
+  button:disabled { opacity: .5; }
+  #status { font-size: 12px; text-align: center; color: #546e7a; padding: 0 12px 8px; min-height: 16px; }
+  #intro { position: fixed; inset: 0; background: rgba(0,0,0,.45); display: flex; align-items: center; justify-content: center; padding: 16px; z-index: 5; }
+  #intro .card { background: #fff; border-radius: 14px; padding: 18px; max-width: 420px; font-size: 15px; line-height: 1.55; }
+  #intro h2 { margin: 0 0 8px; font-size: 18px; }
+  #intro button { width: 100%; margin-top: 10px; }
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+<div id="intro">
+  <div class="card">
+    <h2>হাতের লেখার নমুনা দিন</h2>
+    <p>Leela Math অ্যাপ যাতে আঙুলে লেখা গণিত চিনতে পারে, তার জন্য আমরা নানা মানুষের হাতের লেখা সংগ্রহ করছি।</p>
+    <ul>
+      <li>উপরে যে চিহ্ন দেখাবে, নিচের সাদা বক্সে আঙুল দিয়ে সেটা লিখুন।</li>
+      <li>পরীক্ষার খাতায় যেভাবে লেখেন সেভাবেই লিখুন, সুন্দর করার দরকার নেই।</li>
+      <li>স্টাইলাস (টাচস্ক্রিন কলম) থাকলে উপরের বোতামে "স্টাইলাস" বেছে কিছু রাউন্ড সেটা দিয়েও লিখুন।</li>
+      <li>এক রাউন্ডে ৬৩টা চিহ্ন, ৬ থেকে ৭ মিনিট। সম্ভব হলে ৩ রাউন্ড দিন।</li>
+    </ul>
+    <p style="font-size:13px;color:#546e7a">শুধু লেখার দাগ জমা হয়। নাম, ফোন নম্বর বা অন্য কোনো ব্যক্তিগত তথ্য নেওয়া হয় না।</p>
+    <button class="primary" id="start">শুরু করি</button>
+  </div>
+</div>
+
+<header>
+  <h1>Leela Math</h1>
+  <div class="dev" title="কী দিয়ে লিখছেন">
+    <button id="devFinger">আঙুল</button><button id="devStylus">স্টাইলাস</button>
+  </div>
+  <div class="stat"><div id="round"></div><div id="count"></div></div>
+</header>
+<div id="prompt">
+  <div class="ask">এটা লিখুন</div>
+  <div id="glyph"></div>
+  <div id="hint"></div>
+</div>
+<div id="padWrap"><canvas id="pad"></canvas></div>
+<div id="status"></div>
+<div class="bar">
+  <button id="undo">এক দাগ মুছুন</button>
+  <button id="clear">সব মুছুন</button>
+  <button id="skip">বাদ</button>
+  <button id="save" class="primary">সেভ ও পরেরটা</button>
+</div>
+
+<script>
+// ---- Configuration: Supabase project and its publishable (anon) key. ----
+// The key only allows INSERT into math_ink_samples (see supabase/migrations).
+const SUPABASE_URL = "__SUPABASE_URL__";
+const SUPABASE_KEY = "__SUPABASE_KEY__";
+const TABLE = "math_ink_samples";
+
+// Same ids and order as app/lib/collect/symbols.dart and training/ink_preprocess.py
+const SYMBOLS = [
+  ["bn_0","০"],["bn_1","১"],["bn_2","২"],["bn_3","৩"],["bn_4","৪"],
+  ["bn_5","৫"],["bn_6","৬"],["bn_7","৭"],["bn_8","৮"],["bn_9","৯"],
+  ["en_0","0","ইংরেজি শূন্য"],["en_1","1","ইংরেজি এক"],["en_2","2","ইংরেজি দুই"],
+  ["en_3","3","ইংরেজি তিন"],["en_4","4","ইংরেজি চার"],["en_5","5","ইংরেজি পাঁচ"],
+  ["en_6","6","ইংরেজি ছয়"],["en_7","7","ইংরেজি সাত"],["en_8","8","ইংরেজি আট"],
+  ["en_9","9","ইংরেজি নয়"],
+  ["plus","+"],["minus","−","বিয়োগ চিহ্ন"],["times","×","গুণ চিহ্ন"],["div","÷","ভাগ চিহ্ন"],
+  ["eq","="],["lt","<"],["gt",">"],["percent","%"],["colon",":","অনুপাত চিহ্ন"],
+  ["slash","/"],["lparen","("],["rparen",")"],["sqrt","√","বর্গমূল"],
+  ["var_x","x","চলক x (গুণ চিহ্ন নয়)"],["var_y","y"],["pi","π","পাই"],
+  ["neq","≠","সমান নয়"],
+  ["le","≤","ছোট বা সমান"],
+  ["ge","≥","বড় বা সমান"],
+  ["pm","±","যোগ-বিয়োগ"],
+  ["therefore","∴","সুতরাং"],
+  ["because","∵","যেহেতু"],
+  ["deg","°","ডিগ্রি চিহ্ন"],
+  ["angle","∠","কোণ"],
+  ["triangle","△","ত্রিভুজ"],
+  ["theta","θ","থিটা"],
+  ["cap_a","A","বড় হাতের A"],
+  ["cap_b","B","বড় হাতের B"],
+  ["cap_c","C","বড় হাতের C"],
+  ["cap_d","D","বড় হাতের D"],
+  ["lbrack","["],
+  ["rbrack","]"],
+  ["lbrace","{"],
+  ["rbrace","}"],
+  ["comma",",","কমা"],
+  ["taka","৳","টাকা চিহ্ন"],
+  ["var_a","a","ছোট হাতের a"],
+  ["var_b","b","ছোট হাতের b"],
+  ["var_c","c","ছোট হাতের c"],
+  ["var_n","n","ছোট হাতের n"],
+  ["var_r","r","ছোট হাতের r"],
+  ["var_t","t","ছোট হাতের t"],
+  ["var_z","z","ছোট হাতের z (২ নয়)"],
+].map(([id, glyph, hint = ""]) => ({ id, glyph, hint }));
+
+const $ = (id) => document.getElementById(id);
+const store = window.localStorage;
+
+// Anonymous writer id, kept on this phone so one person's samples stay together.
+let writer = store.getItem("lm_writer");
+if (!writer) {
+  const a = new Uint8Array(6); crypto.getRandomValues(a);
+  writer = "w" + Array.from(a, (b) => b.toString(16).padStart(2, "0")).join("");
+  store.setItem("lm_writer", writer);
+}
+let saved = Number(store.getItem("lm_saved") || 0);
+let round = Number(store.getItem("lm_round") || 1);
+let pending = JSON.parse(store.getItem("lm_pending") || "[]"); // not yet uploaded
+let queue = shuffle(SYMBOLS.slice());
+let inputDevice = store.getItem("lm_input") || "finger";
+let penSeen = false;      // an active pen was used: ignore touches (palm rejection)
+let lastPointerType = null;
+function setDevice(d) {
+  inputDevice = d; store.setItem("lm_input", d);
+  $("devFinger").classList.toggle("on", d === "finger");
+  $("devStylus").classList.toggle("on", d === "stylus");
+}
+
+function shuffle(a) {
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+// ---- Drawing ----
+const canvas = $("pad");
+const ctx = canvas.getContext("2d");
+let strokes = [];      // [[ [x,y,t], ... ], ...]  in CSS pixels, t ms from first point
+let t0 = null;
+let activeId = null;
+
+function resize() {
+  const r = canvas.getBoundingClientRect();
+  const dpr = window.devicePixelRatio || 1;
+  canvas.width = Math.round(r.width * dpr);
+  canvas.height = Math.round(r.height * dpr);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  redraw();
+}
+
+function redraw() {
+  const r = canvas.getBoundingClientRect();
+  ctx.clearRect(0, 0, r.width, r.height);
+  ctx.strokeStyle = "rgba(96,125,139,.25)"; ctx.lineWidth = 1;
+  for (const f of [0.25, 0.75]) {
+    ctx.beginPath(); ctx.moveTo(0, r.height * f); ctx.lineTo(r.width, r.height * f); ctx.stroke();
+  }
+  ctx.strokeStyle = "#263238"; ctx.fillStyle = "#263238";
+  ctx.lineWidth = 4; ctx.lineCap = "round"; ctx.lineJoin = "round";
+  for (const s of strokes) {
+    if (s.length === 1) { ctx.beginPath(); ctx.arc(s[0][0], s[0][1], 2, 0, 7); ctx.fill(); continue; }
+    ctx.beginPath(); ctx.moveTo(s[0][0], s[0][1]);
+    for (let i = 1; i < s.length; i++) ctx.lineTo(s[i][0], s[i][1]);
+    ctx.stroke();
+  }
+}
+
+function point(e) {
+  const r = canvas.getBoundingClientRect();
+  if (t0 === null) t0 = performance.now();
+  return [+(e.clientX - r.left).toFixed(1), +(e.clientY - r.top).toFixed(1),
+          Math.round(e.timeStamp && t0 <= e.timeStamp ? e.timeStamp - t0 : performance.now() - t0)];
+}
+
+canvas.addEventListener("pointerdown", (e) => {
+  if (activeId !== null) return;           // one finger at a time
+  if (e.pointerType === "pen") penSeen = true;
+  if (penSeen && e.pointerType === "touch") return;  // resting palm
+  activeId = e.pointerId;
+  lastPointerType = e.pointerType;
+  canvas.setPointerCapture(e.pointerId);
+  strokes.push([point(e)]);
+  redraw(); e.preventDefault();
+});
+canvas.addEventListener("pointermove", (e) => {
+  if (e.pointerId !== activeId) return;
+  const s = strokes[strokes.length - 1];
+  const evs = e.getCoalescedEvents ? e.getCoalescedEvents() : [e];
+  for (const ev of evs.length ? evs : [e]) {
+    const p = point(ev), q = s[s.length - 1];
+    if (Math.abs(p[0] - q[0]) >= 0.5 || Math.abs(p[1] - q[1]) >= 0.5) s.push(p);
+  }
+  redraw(); e.preventDefault();
+});
+const end = (e) => { if (e.pointerId === activeId) activeId = null; };
+canvas.addEventListener("pointerup", end);
+canvas.addEventListener("pointercancel", end);
+
+function clearPad() { strokes = []; t0 = null; redraw(); }
+
+// ---- Upload (with offline queue) ----
+function persist() {
+  store.setItem("lm_saved", saved);
+  store.setItem("lm_round", round);
+  store.setItem("lm_pending", JSON.stringify(pending));
+}
+
+let flushing = false;
+async function flush() {
+  if (flushing || !pending.length) return showStatus();
+  flushing = true;
+  try {
+    // Bulk insert needs identical keys in every row; older queued rows may
+    // predate newer columns.
+    const batch = pending.slice(0, 20).map((r) => ({ input: null, pointer_type: null, ...r }));
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/${TABLE}`, {
+      method: "POST",
+      headers: {
+        apikey: SUPABASE_KEY,
+        "Content-Type": "application/json",
+        Prefer: "return=minimal",
+      },
+      body: JSON.stringify(batch),
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    pending = pending.slice(batch.length);
+    persist();
+  } catch (err) {
+    console.warn("upload failed, will retry", err);
+  } finally {
+    flushing = false;
+    showStatus();
+  }
+  if (pending.length) setTimeout(flush, 5000);
+}
+
+function showStatus() {
+  $("status").textContent = pending.length
+    ? `${pending.length}টা নমুনা এখনো পাঠানো বাকি, ইন্টারনেট পেলে নিজে থেকে যাবে`
+    : (saved ? "সব নমুনা জমা হয়েছে ✓" : "");
+}
+
+// ---- Flow ----
+function show() {
+  const s = queue[0];
+  $("glyph").textContent = s.glyph;
+  $("hint").textContent = s.hint;
+  $("round").textContent = `রাউন্ড ${round} · বাকি ${queue.length}/${SYMBOLS.length}`;
+  $("count").textContent = `মোট ${saved}টা`;
+}
+
+$("save").addEventListener("click", () => {
+  if (!strokes.length) return;
+  const r = canvas.getBoundingClientRect();
+  pending.push({
+    label: queue[0].id,
+    writer,
+    canvas: [Math.round(r.width), Math.round(r.height)],
+    strokes,
+    source: "web",
+    input: inputDevice,
+    pointer_type: ["touch", "pen", "mouse"].includes(lastPointerType) ? lastPointerType : null,
+    user_agent: navigator.userAgent.slice(0, 300),
+  });
+  saved++;
+  queue.shift();
+  if (!queue.length) {
+    round++; queue = shuffle(SYMBOLS.slice());
+    if ((round - 1) % 5 === 0) alertRound();
+  }
+  persist(); clearPad(); show(); flush();
+});
+$("skip").addEventListener("click", () => { queue.push(queue.shift()); clearPad(); show(); });
+$("undo").addEventListener("click", () => { strokes.pop(); if (!strokes.length) t0 = null; redraw(); });
+$("clear").addEventListener("click", clearPad);
+$("devFinger").addEventListener("click", () => setDevice("finger"));
+$("devStylus").addEventListener("click", () => setDevice("stylus"));
+setDevice(inputDevice);
+$("start").addEventListener("click", () => { $("intro").classList.add("hidden"); store.setItem("lm_seen", "1"); resize(); });
+
+function alertRound() {
+  $("status").textContent = `${round - 1} রাউন্ড শেষ! অনেক ধন্যবাদ। চাইলে আরও চালিয়ে যেতে পারেন।`;
+}
+
+if (store.getItem("lm_seen")) $("intro").classList.add("hidden");
+window.addEventListener("resize", resize);
+window.addEventListener("online", flush);
+show(); resize(); flush();
+</script>
+</body>
+</html>
