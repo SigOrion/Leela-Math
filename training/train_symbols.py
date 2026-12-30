@@ -114,6 +114,7 @@ def main() -> None:
     (out / "report.txt").write_text("\n".join(lines), encoding="utf-8")
     print("\n".join(lines))
 
+    model.save(out / "model.keras")  # full-precision copy, used by export_web.py
     converter = tf.lite.TFLiteConverter.from_keras_model(model)
     converter.optimizations = [tf.lite.Optimize.DEFAULT]  # ~4× smaller weights
     (out / "symbols.tflite").write_bytes(converter.convert())

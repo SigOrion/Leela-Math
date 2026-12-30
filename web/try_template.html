@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Leela Math মডেল পরীক্ষা</title>
+<meta name="claude:search" content="A handwriting test pad for the Leela Math symbol recognizer. Write one math symbol or digit with a finger on the square pad and the page shows the model's top three guesses with confidence bars, running entirely in the browser. Deep green header, white writing pad, Bengali interface.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@700&family=Inter:wght@400;600&family=Noto+Sans+Bengali:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0f1714);--ink:light-dark(#10201b,#e9f2ee);--muted:light-dark(#4d615a,#a9bbb4);--green:#00463c;--lime:#e6f5c8;--coral:#ff6f59;--pad:#ffffff;--line:light-dark(#d5ded9,#2c3a35);--bar:light-dark(#e9efe9,#1d2925)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,"Noto Sans Bengali",system-ui,sans-serif;overflow-x:clip;overscroll-behavior:none}
+header{background:var(--green);color:#fff;padding:18px 16px 16px}
+header h1{font:700 30px/1.05 "Inter Tight","Noto Sans Bengali",sans-serif;margin:0 0 6px}
+header p{margin:0;color:var(--lime);font-size:15px}
+main{max-width:560px;margin:0 auto;padding:14px 16px 28px}
+#wrap{position:relative;width:100%;aspect-ratio:1/1;max-height:62vh;margin:0 auto}
+canvas#pad{width:100%;height:100%;background:var(--pad);border:2px solid var(--line);border-radius:14px;touch-action:none;display:block}
+#hint{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#9aa9a3;font-size:18px;pointer-events:none;text-align:center;padding:20px}
+.bar{display:flex;gap:8px;margin:12px 0}
+button{font:600 16px Inter,"Noto Sans Bengali",sans-serif;min-height:46px;padding:0 16px;border-radius:12px;border:2px solid var(--line);background:transparent;color:var(--ink)}
+button.main{background:var(--green);border-color:var(--green);color:#fff;flex:1}
+button:focus-visible{outline:3px solid var(--coral);outline-offset:2px}
+#res{display:grid;gap:8px;margin-top:6px}
+.row{display:grid;grid-template-columns:64px minmax(0,1fr) 56px;align-items:center;gap:10px}
+.g{font:600 34px/1 "Noto Sans Bengali",Inter,serif;text-align:center}
+.track{height:14px;background:var(--bar);border-radius:7px;overflow:hidden}
+.fill{height:100%;background:var(--green)}
+.row.top .fill{background:var(--coral)}
+.pct{text-align:end;font-variant-numeric:tabular-nums;color:var(--muted)}
+.name{font-size:13px;color:var(--muted)}
+#seen{display:flex;align-items:center;gap:10px;margin-top:14px;color:var(--muted);font-size:13px}
+#seen canvas{width:64px;height:64px;image-rendering:pixelated;border-radius:6px;background:#000}
+.note{margin-top:18px;padding:12px 14px;border-inline-start:4px solid var(--coral);background:var(--bar);border-radius:6px;font-size:15px}
+.note ul{margin:6px 0 0;padding-inline-start:20px}
+#ms{font-size:13px;color:var(--muted)}
+</style>
+</head>
+<body>
+<header>
+  <h1>মডেল পরীক্ষা</h1>
+  <p>বক্সে আঙুল দিয়ে একটা চিহ্ন লিখুন, মডেল কী ভাবছে নিচে দেখাবে।</p>
+</header>
+<main>
+  <div id="wrap"><canvas id="pad"></canvas><div id="hint">এখানে একটা অঙ্ক বা চিহ্ন লিখুন</div></div>
+  <div class="bar">
+    <button id="undo">এক দাগ মুছুন</button>
+    <button id="clear" class="main">মুছে নতুন লিখুন</button>
+  </div>
+  <div id="res"></div>
+  <div id="seen"><canvas id="mini" width="48" height="48"></canvas><span>মডেল লেখাটা এভাবে দেখে (৪৮×৪৮)। <span id="ms"></span></span></div>
+  <div class="note">
+    এটা প্রথম পরীক্ষামূলক সংস্করণ (v0.1):
+    <ul>
+      <li>একবারে একটাই চিহ্ন চেনে, পুরো লাইন বা শব্দ নয়।</li>
+      <li>কমা, ৳, t আর ! এখনো শেখেনি।</li>
+      <li>x আর ×, c আর C, 0 আর ° এর মতো একই আকারের জোড়ায় ভুল হতে পারে; পরের ধাপে আকার আর পাশের লেখা দেখে এগুলো ঠিক হবে।</li>
+      <li>সব হিসাব আপনার ফোনেই হয়, লেখা কোথাও পাঠানো হয় না।</li>
+    </ul>
+  </div>
+</main>
+<script>
+const MODEL = /*__MODEL__*/null;
+</script>
+<script>
+{
+const GLYPHS = {"bn_0":"০","bn_1":"১","bn_2":"২","bn_3":"৩","bn_4":"৪","bn_5":"৫","bn_6":"৬","bn_7":"৭","bn_8":"৮","bn_9":"৯","en_0":"0","en_1":"1","en_2":"2","en_3":"3","en_4":"4","en_5":"5","en_6":"6","en_7":"7","en_8":"8","en_9":"9","plus":"+","minus":"−","times":"×","div":"÷","eq":"=","lt":"<","gt":">","percent":"%","colon":":","slash":"/","lparen":"(","rparen":")","sqrt":"√","var_x":"x","var_y":"y","pi":"π","neq":"≠","le":"≤","ge":"≥","pm":"±","therefore":"∴","because":"∵","deg":"°","angle":"∠","triangle":"△","theta":"θ","cap_a":"A","cap_b":"B","cap_c":"C","cap_d":"D","lbrack":"[","rbrack":"]","lbrace":"{","rbrace":"}","comma":",","taka":"৳","var_a":"a","var_b":"b","var_c":"c","var_n":"n","var_r":"r","var_t":"t","var_z":"z","dot":".","bang":"!","cup":"∪","cap":"∩","arrow":"→","cap_p":"P","cap_s":"S","var_d":"d","var_h":"h","var_m":"m"};
+const NAMES = {bn_:"বাংলা অঙ্ক",en_:"ইংরেজি অঙ্ক",var_:"ছোট হাতের অক্ষর",cap_:"বড় হাতের অক্ষর",times:"গুণ",minus:"বিয়োগ",div:"ভাগ",deg:"ডিগ্রি",dot:"দশমিক বিন্দু",sqrt:"বর্গমূল",colon:"অনুপাত",cup:"সংযোগ",cap:"ছেদ"};
+const nameOf = (l) => { for (const k in NAMES) if (l === k || (k.endsWith("_") && l.startsWith(k))) return NAMES[k]; return ""; };
+
+// ---- float16 weights -> Float32Array ----
+function f16(b64) {
+  const bin = atob(b64), n = bin.length >> 1, out = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    const h = bin.charCodeAt(2 * i) | (bin.charCodeAt(2 * i + 1) << 8);
+    const s = h & 0x8000 ? -1 : 1, e = (h >> 10) & 31, m = h & 1023;
+    out[i] = e === 0 ? s * m * 5.960464477539063e-8 : e === 31 ? (m ? NaN : s * Infinity) : s * (1 + m / 1024) * 2 ** (e - 15);
+  }
+  return out;
+}
+const NET = MODEL && {
+  convs: MODEL.convs.map((c) => ({ shape: c.shape, w: f16(c.w), b: f16(c.b) })),
+  dense: MODEL.dense.map((d) => ({ shape: d.shape, w: f16(d.w), b: f16(d.b) })),
+  labels: MODEL.labels,
+};
+
+// ---- network (same layers as training/train_symbols.py, BN folded) ----
+function conv3(x, H, W, C, layer) {
+  const [, , cin, cout] = layer.shape, w = layer.w, b = layer.b, y = new Float32Array(H * W * cout);
+  for (let i = 0; i < H; i++) for (let j = 0; j < W; j++) {
+    const o = (i * W + j) * cout;
+    for (let k = 0; k < cout; k++) y[o + k] = b[k];
+    for (let ky = 0; ky < 3; ky++) {
+      const ii = i + ky - 1; if (ii < 0 || ii >= H) continue;
+      for (let kx = 0; kx < 3; kx++) {
+        const jj = j + kx - 1; if (jj < 0 || jj >= W) continue;
+        const xo = (ii * W + jj) * cin, wo = (ky * 3 + kx) * cin * cout;
+        for (let c = 0; c < cin; c++) {
+          const v = x[xo + c]; if (v === 0) continue;
+          const wr = wo + c * cout;
+          for (let k = 0; k < cout; k++) y[o + k] += v * w[wr + k];
+        }
+      }
+    }
+    for (let k = 0; k < cout; k++) if (y[o + k] < 0) y[o + k] = 0;
+  }
+  return y;
+}
+function pool2(x, H, W, C) {
+  const h = H >> 1, w = W >> 1, y = new Float32Array(h * w * C);
+  for (let i = 0; i < h; i++) for (let j = 0; j < w; j++) for (let c = 0; c < C; c++) {
+    const a = (r, s) => x[((2 * i + r) * W + 2 * j + s) * C + c];
+    y[(i * w + j) * C + c] = Math.max(a(0, 0), a(0, 1), a(1, 0), a(1, 1));
+  }
+  return y;
+}
+function predict(img, aspect) {
+  let x = img, H = 48, W = 48, C = 1;
+  for (let i = 0; i < 6; i++) {
+    x = conv3(x, H, W, C, NET.convs[i]); C = NET.convs[i].shape[3];
+    if (i % 2 === 1) { x = pool2(x, H, W, C); H >>= 1; W >>= 1; }
+  }
+  const feat = new Float32Array(C + 1);
+  for (let p = 0; p < H * W; p++) for (let c = 0; c < C; c++) feat[c] += x[p * C + c] / (H * W);
+  feat[C] = aspect;
+  let v = feat;
+  NET.dense.forEach((d, n) => {
+    const [ni, no] = d.shape, out = new Float32Array(no);
+    for (let k = 0; k < no; k++) out[k] = d.b[k];
+    for (let i = 0; i < ni; i++) { const a = v[i]; if (!a) continue; for (let k = 0; k < no; k++) out[k] += a * d.w[i * no + k]; }
+    if (n === 0) for (let k = 0; k < no; k++) if (out[k] < 0) out[k] = 0;
+    v = out;
+  });
+  let m = -Infinity; for (const a of v) m = Math.max(m, a);
+  let s = 0; const p = v.map((a) => (s += Math.exp(a - m), Math.exp(a - m)));
+  return p.map((a) => a / s);
+}
+
+// ---- strokes -> 48x48 image, same as training/ink_preprocess.py rasterize ----
+const IMG = 48, PAD = 4, HI = 4, LW = Math.round(2.5 * HI);
+const big = document.createElement("canvas"); big.width = big.height = IMG * HI;
+const bctx = big.getContext("2d", { willReadFrequently: true });
+function rasterize(strokes) {
+  const all = strokes.flat();
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const [x, y] of all) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
+  const sw = x1 - x0, sh = y1 - y0, scale = (IMG - 2 * PAD) / Math.max(sw, sh, 1e-3);
+  const ox = (IMG - sw * scale) / 2, oy = (IMG - sh * scale) / 2;
+  const T = ([x, y]) => [((x - x0) * scale + ox) * HI + 0.5, ((y - y0) * scale + oy) * HI + 0.5];
+  bctx.fillStyle = "#000"; bctx.fillRect(0, 0, big.width, big.height);
+  bctx.strokeStyle = bctx.fillStyle = "#fff"; bctx.lineWidth = LW; bctx.lineCap = "round"; bctx.lineJoin = "round";
+  for (const s of strokes) {
+    const p = s.map(T);
+    if (p.length === 1) { bctx.beginPath(); bctx.arc(p[0][0], p[0][1], LW / 2, 0, 7); bctx.fill(); continue; }
+    bctx.beginPath(); bctx.moveTo(p[0][0], p[0][1]); for (const q of p.slice(1)) bctx.lineTo(q[0], q[1]); bctx.stroke();
+  }
+  const d = bctx.getImageData(0, 0, big.width, big.height).data, img = new Float32Array(IMG * IMG);
+  for (let i = 0; i < IMG; i++) for (let j = 0; j < IMG; j++) {
+    let s = 0;
+    for (let r = 0; r < HI; r++) for (let c = 0; c < HI; c++) s += d[((i * HI + r) * big.width + j * HI + c) * 4];
+    img[i * IMG + j] = Math.round(s / (HI * HI)) / 255;
+  }
+  const aspect = Math.max(-4, Math.min(4, Math.log((sh + 1) / (sw + 1))));
+  return { img, aspect };
+}
+window.LM = { rasterize, predict, ready: !!NET };
+
+// ---- UI ----
+const pad = document.getElementById("pad"), ctx = pad.getContext("2d");
+if (pad) {
+  let strokes = [], active = null, timer = null;
+  const resize = () => {
+    const r = pad.getBoundingClientRect(), dpr = devicePixelRatio || 1;
+    pad.width = Math.round(r.width * dpr); pad.height = Math.round(r.height * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0); draw();
+  };
+  const draw = () => {
+    const r = pad.getBoundingClientRect();
+    ctx.clearRect(0, 0, r.width, r.height);
+    ctx.strokeStyle = ctx.fillStyle = "#10201b"; ctx.lineWidth = 5; ctx.lineCap = ctx.lineJoin = "round";
+    for (const s of strokes) {
+      if (s.length === 1) { ctx.beginPath(); ctx.arc(s[0][0], s[0][1], 2.5, 0, 7); ctx.fill(); continue; }
+      ctx.beginPath(); ctx.moveTo(s[0][0], s[0][1]); for (const p of s.slice(1)) ctx.lineTo(p[0], p[1]); ctx.stroke();
+    }
+    document.getElementById("hint").style.display = strokes.length ? "none" : "flex";
+  };
+  const pt = (e) => { const r = pad.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+  pad.addEventListener("pointerdown", (e) => {
+    if (active !== null) return; active = e.pointerId; try { pad.setPointerCapture(e.pointerId); } catch {}
+    clearTimeout(timer); strokes.push([pt(e)]); draw(); e.preventDefault();
+  });
+  pad.addEventListener("pointermove", (e) => {
+    if (e.pointerId !== active) return;
+    const s = strokes[strokes.length - 1];
+    const evs = e.getCoalescedEvents?.() || [];
+    for (const ev of (evs.length ? evs : [e])) {
+      const p = pt(ev), q = s[s.length - 1];
+      if (Math.abs(p[0] - q[0]) >= 0.5 || Math.abs(p[1] - q[1]) >= 0.5) s.push(p);
+    }
+    draw(); e.preventDefault();
+  });
+  const up = (e) => { if (e.pointerId !== active) return; active = null; clearTimeout(timer); timer = setTimeout(run, 350); };
+  pad.addEventListener("pointerup", up); pad.addEventListener("pointercancel", up);
+
+  const res = document.getElementById("res"), mini = document.getElementById("mini").getContext("2d");
+  const esc = (t) => String(t).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+  function run() {
+    if (!strokes.length || !NET) { res.innerHTML = ""; return; }
+    const t = performance.now();
+    const { img, aspect } = rasterize(strokes);
+    const p = predict(img, aspect);
+    const top = [...p.keys()].sort((a, b) => p[b] - p[a]).slice(0, 3);
+    document.getElementById("ms").textContent = `হিসাবে লাগল ${Math.round(performance.now() - t)} ms`;
+    res.innerHTML = top.map((k, i) => {
+      const l = NET.labels[k], pc = Math.round(p[k] * 100);
+      return `<div class="row${i ? "" : " top"}"><div class="g">${esc(GLYPHS[l] || l)}</div>` +
+        `<div><div class="track"><div class="fill" style="width:${Math.max(pc, 1)}%"></div></div><div class="name">${esc(nameOf(l))}</div></div>` +
+        `<div class="pct">${pc}%</div></div>`;
+    }).join("");
+    const id = mini.createImageData(48, 48);
+    for (let i = 0; i < 48 * 48; i++) { const v = img[i] * 255; id.data.set([v, v, v, 255], i * 4); }
+    mini.putImageData(id, 0, 0);
+  }
+  document.getElementById("clear").addEventListener("click", () => { strokes = []; res.innerHTML = ""; draw(); });
+  document.getElementById("undo").addEventListener("click", () => { strokes.pop(); draw(); strokes.length ? run() : (res.innerHTML = ""); });
+  addEventListener("resize", resize); resize();
+  if (!NET) res.textContent = "মডেল ফাইল যোগ করা হয়নি।";
+}
+}
+</script>
+</body>
+</html>
