@@ -29,7 +29,11 @@ import layout as L
 IMAGE_EXT = {".jpg", ".jpeg", ".png", ".webp", ".bmp", ".heic"}
 INSET = 16          # px trimmed from each box edge to drop the printed border
 MIN_INK = 60        # fewer ink pixels than this = empty box
-MIN_BLOB = 12       # ink specks smaller than this are noise
+MIN_BLOB = 8        # ink specks smaller than this are noise (kept small so
+                    # the dots of : ∴ ∵ ÷ ! survive)
+# The decimal point row is nothing but a small dot: much lower thresholds.
+MIN_INK_BY_LABEL = {"dot": 10}
+MIN_BLOB_BY_LABEL = {"dot": 4}
 
 
 def canonical_corners(page: int) -> dict[int, np.ndarray]:
@@ -78,13 +82,14 @@ def ink_mask(gray: np.ndarray) -> np.ndarray:
     return mask
 
 
-def clean_box(mask: np.ndarray) -> np.ndarray | None:
+def clean_box(mask: np.ndarray, min_ink: int = MIN_INK,
+              min_blob: int = MIN_BLOB) -> np.ndarray | None:
     n, lab, stats, _ = cv2.connectedComponentsWithStats(mask, connectivity=8)
     keep = np.zeros_like(mask)
     for i in range(1, n):
-        if stats[i, cv2.CC_STAT_AREA] >= MIN_BLOB:
+        if stats[i, cv2.CC_STAT_AREA] >= min_blob:
             keep[lab == i] = 255
-    if int((keep > 0).sum()) < MIN_INK:
+    if int((keep > 0).sum()) < min_ink:
         return None
     ys, xs = np.nonzero(keep)
     pad = 3
@@ -111,7 +116,9 @@ def process(photo: Path, writer: str, out: Path, rows_csv: list) -> str:
             continue
         for rep in range(L.REPS):
             x0, y0, x1, y1 = row.box(rep)
-            crop = clean_box(mask[y0 + INSET:y1 - INSET, x0 + INSET:x1 - INSET])
+            crop = clean_box(mask[y0 + INSET:y1 - INSET, x0 + INSET:x1 - INSET],
+                             MIN_INK_BY_LABEL.get(row.label, MIN_INK),
+                             MIN_BLOB_BY_LABEL.get(row.label, MIN_BLOB))
             if crop is None:
                 continue
             rel = Path(writer) / f"{row.label}_p{page + 1}_s{row.slot:02d}_r{rep}.png"

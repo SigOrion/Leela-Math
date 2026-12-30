@@ -80,6 +80,16 @@ GLYPHS = {
     'var_r': 'r',
     'var_t': 't',
     'var_z': 'z',
+    'dot': '.',
+    'bang': '!',
+    'cup': '∪',
+    'cap': '∩',
+    'arrow': '→',
+    'cap_p': 'P',
+    'cap_s': 'S',
+    'var_d': 'd',
+    'var_h': 'h',
+    'var_m': 'm',
 }
 
 PAGE_W, PAGE_H = 2480, 3508

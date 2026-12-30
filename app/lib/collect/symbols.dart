@@ -83,4 +83,15 @@ const List<MathSymbol> kSymbols = [
   MathSymbol('var_r', 'r', 'ছোট হাতের r'),
   MathSymbol('var_t', 't', 'ছোট হাতের t'),
   MathSymbol('var_z', 'z', 'ছোট হাতের z (২ নয়)'),
+  // Added after reviewing the job-exam syllabus (BCS, bank, govt jobs)
+  MathSymbol('dot', '.', 'দশমিক বিন্দু'),
+  MathSymbol('bang', '!', 'ফ্যাক্টোরিয়াল চিহ্ন'),
+  MathSymbol('cup', '∪', 'সংযোগ (সেট)'),
+  MathSymbol('cap', '∩', 'ছেদ (সেট)'),
+  MathSymbol('arrow', '→', 'তীর'),
+  MathSymbol('cap_p', 'P', 'বড় হাতের P (আসল)'),
+  MathSymbol('cap_s', 'S', 'বড় হাতের S (সমষ্টি), ছোট s থেকে বড় করে'),
+  MathSymbol('var_d', 'd', 'ছোট হাতের d'),
+  MathSymbol('var_h', 'h', 'ছোট হাতের h'),
+  MathSymbol('var_m', 'm', 'ছোট হাতের m'),
 ];
