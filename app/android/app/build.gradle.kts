@@ -34,6 +34,11 @@ android {
             // TODO: Add your own signing config for the release build.
             // Signing with the debug keys for now, so `flutter run --release` works.
             signingConfig = signingConfigs.getByName("debug")
+            // R8 code shrinking removed WorkManager's generated Room database
+            // (pulled in by ML Kit's model downloader), crashing at launch.
+            // Keep the test build unshrunk; add keep rules before store release.
+            isMinifyEnabled = false
+            isShrinkResources = false
         }
     }
 }
