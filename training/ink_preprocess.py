@@ -121,9 +121,11 @@ def load_bitmap_csv(csv_path: str | Path) -> list[dict]:
 def augment(strokes: Strokes, rng: random.Random) -> Strokes:
     """Small random rotation, shear, aspect change and jitter.
 
-    Kept mild on purpose: a big rotation turns 6 into 9, or + into ×.
+    Kept moderate on purpose: a big rotation turns 6 into 9, or + into ×.
     """
-    angle = math.radians(rng.uniform(-8, 8))
+    # ±15°: the line recognizer straightens the writing first, so only the
+    # leftover tilt of each symbol has to be tolerated here.
+    angle = math.radians(rng.uniform(-15, 15))
     shear = rng.uniform(-0.15, 0.15)
     sx = rng.uniform(0.85, 1.15)
     sy = rng.uniform(0.85, 1.15)
