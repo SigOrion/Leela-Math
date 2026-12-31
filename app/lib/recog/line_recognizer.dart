@@ -186,7 +186,7 @@ List<Group> groupStrokes(Strokes strokes) {
   return groups;
 }
 
-void classifyGroups(SymbolNet net, Strokes strokes, List<Group> groups) {
+void classifyGroups(SymbolModel net, Strokes strokes, List<Group> groups) {
   for (final g in groups) {
     final ids = [...g.idx]..sort();
     final r = rasterize([for (final i in ids) strokes[i]]);
@@ -202,7 +202,7 @@ void classifyGroups(SymbolNet net, Strokes strokes, List<Group> groups) {
   }
 }
 
-List<Group> _mergePass(SymbolNet net, Strokes strokes, List<Group> groups, double ref) {
+List<Group> _mergePass(SymbolModel net, Strokes strokes, List<Group> groups, double ref) {
   var changed = true;
   while (changed && groups.length > 1) {
     changed = false;
@@ -230,7 +230,7 @@ List<Group> _mergePass(SymbolNet net, Strokes strokes, List<Group> groups, doubl
 
 bool _isLetter(String l) => l.startsWith('var_') || l.startsWith('cap_');
 
-(String, double) _bestOf(SymbolNet net, Group g, Set<String> banned) {
+(String, double) _bestOf(SymbolModel net, Group g, Set<String> banned) {
   final p = g.probs!;
   final ks = List.generate(p.length, (i) => i)..sort((a, b) => p[b].compareTo(p[a]));
   for (final k in ks) {
@@ -250,7 +250,7 @@ bool _isLetter(String l) => l.startsWith('var_') || l.startsWith('cap_');
   return (ref, base);
 }
 
-List<Group> _applyContext(SymbolNet net, List<Group> groups) {
+List<Group> _applyContext(SymbolModel net, List<Group> groups) {
   if (groups.isEmpty) return groups;
   final (ref, base) = _refBase(groups);
   const tiny = {'dot', 'deg', 'comma'};
@@ -316,7 +316,7 @@ class LineResult {
 
 /// Recognise one line of math. If [upright] is true the strokes are taken
 /// as already straightened (used for chunks of a mixed word+math line).
-LineResult recognizeLine(SymbolNet net, Strokes input, {bool upright = false}) {
+LineResult recognizeLine(SymbolModel net, Strokes input, {bool upright = false}) {
   final strokes = [for (final s in input) if (s.isNotEmpty) s];
   if (strokes.isEmpty) return const LineResult('', 0, []);
   final (cx, cy) = centre(strokes);

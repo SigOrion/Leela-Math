@@ -4,6 +4,8 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../ink/ink_canvas.dart';
+import '../main.dart' show mathWorker;
+import '../recog/feedback.dart';
 import '../recog/mixed_recognizer.dart';
 import '../recog/symbol_net.dart';
 
@@ -25,6 +27,9 @@ class _TryScreenState extends State<TryScreen> {
   final _lines = <String>[];
   Timer? _timer;
   int _seen = 0;
+  bool _busy = false, _again = false;
+  String _fbMsg = '';
+  final _padKey = GlobalKey();
 
   @override
   void initState() {
@@ -34,8 +39,7 @@ class _TryScreenState extends State<TryScreen> {
   }
 
   Future<void> _init() async {
-    final net = await SymbolNet.load();
-    final rec = MixedRecognizer(net);
+    final rec = MixedRecognizer(await mathWorker);
     var ready = false;
     try {
       ready = await rec.wordModelReady();
@@ -74,23 +78,67 @@ class _TryScreenState extends State<TryScreen> {
     _timer = Timer(const Duration(milliseconds: 700), _run);
   }
 
+  List<List<P>> _strokes() => [
+        for (final s in _ink.strokes) [for (final p in s.points) P(p.x, p.y, p.t)]
+      ];
+
   Future<void> _run() async {
     final rec = _rec;
     if (rec == null) return;
-    final strokes = [
-      for (final s in _ink.strokes) [for (final p in s.points) P(p.x, p.y, p.t)]
-    ];
-    if (strokes.every((s) => s.isEmpty)) {
-      setState(() => _result = null);
+    // Never stack runs: if one is going, run once more when it ends.
+    if (_busy) {
+      _again = true;
       return;
     }
-    final sw = Stopwatch()..start();
-    final r = await rec.recognize(strokes, useWords: _wordsReady);
+    _busy = true;
+    final strokes = _strokes();
+    MixedResult? r;
+    if (strokes.any((s) => s.isNotEmpty)) {
+      try {
+        r = await rec.recognize(strokes, useWords: _wordsReady);
+      } catch (_) {}
+    }
+    _busy = false;
     if (!mounted) return;
     setState(() {
       _result = r;
-      _status = '${sw.elapsedMilliseconds} ms';
+      if (r != null) _status = 'অঙ্ক ${r.mathMs} ms (${r.engine}) · শব্দ ${r.wordMs} ms';
     });
+    if (_again) {
+      _again = false;
+      _run();
+    }
+  }
+
+  Future<void> _send(bool ok) async {
+    final strokes = _strokes();
+    if (strokes.isEmpty) return;
+    var want = _result?.text ?? '';
+    if (!ok) {
+      final ctl = TextEditingController(text: want);
+      final typed = await showDialog<String>(
+        context: context,
+        builder: (c) => AlertDialog(
+          title: const Text('সঠিকটা লিখুন'),
+          content: TextField(controller: ctl, autofocus: true),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(c), child: const Text('বাতিল')),
+            FilledButton(onPressed: () => Navigator.pop(c, ctl.text.trim()), child: const Text('পাঠান')),
+          ],
+        ),
+      );
+      if (typed == null || typed.isEmpty) return;
+      want = typed;
+    }
+    if (want.isEmpty) return;
+    setState(() => _fbMsg = 'পাঠানো হচ্ছে…');
+    final size = _padKey.currentContext?.size;
+    final err = await FeedbackSender.send(
+        ok: ok, want: want, strokes: strokes, result: _result,
+        padW: size?.width ?? 0, padH: size?.height ?? 0);
+    if (!mounted) return;
+    setState(() => _fbMsg = err == null ? 'জমা হয়েছে, ধন্যবাদ।' : 'জমা হয়নি: $err');
+    if (err == null) _commit();
   }
 
   void _commit() {
@@ -166,6 +214,8 @@ class _TryScreenState extends State<TryScreen> {
                     style: const TextStyle(fontSize: 12, color: Colors.black54),
                   ),
                 ),
+                if (_fbMsg.isNotEmpty)
+                  Text(_fbMsg, style: const TextStyle(fontSize: 12, color: Colors.teal)),
                 if (!_wordsReady && !_downloading && _rec != null)
                   TextButton(onPressed: _download, child: const Text('আবার নামান')),
               ]),
@@ -179,7 +229,7 @@ class _TryScreenState extends State<TryScreen> {
                   borderRadius: BorderRadius.circular(12),
                 ),
                 clipBehavior: Clip.antiAlias,
-                child: InkCanvas(controller: _ink, showGuides: false),
+                child: InkCanvas(key: _padKey, controller: _ink, showGuides: false),
               ),
             ),
             Padding(
@@ -195,6 +245,16 @@ class _TryScreenState extends State<TryScreen> {
                     },
                     child: const Text('মুছুন')),
                 const Spacer(),
+                IconButton.filledTonal(
+                    tooltip: 'ঠিক হয়েছে, পাঠান',
+                    onPressed: () => _send(true),
+                    icon: const Icon(Icons.check)),
+                const SizedBox(width: 6),
+                IconButton.filledTonal(
+                    tooltip: 'ভুল, সঠিকটা লিখে পাঠান',
+                    onPressed: () => _send(false),
+                    icon: const Icon(Icons.close)),
+                const SizedBox(width: 6),
                 FilledButton(onPressed: _commit, child: const Text('পরের লাইন')),
               ]),
             ),

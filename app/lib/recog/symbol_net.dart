@@ -54,15 +54,26 @@ Float32List _f16(String b64) {
   return out;
 }
 
+/// Anything that turns a 48×48 image + aspect into class probabilities.
+abstract class SymbolModel {
+  List<String> get labels;
+  Float32List predict(Float32List img, double aspect);
+}
+
 /// The symbol classifier from training/train_symbols.py, run in plain Dart
 /// (batch norm folded into the convolutions). Same maths as the browser page.
-class SymbolNet {
+/// Slow on low-end phones; used only when TFLite is unavailable.
+class SymbolNet implements SymbolModel {
   final List<NetLayer> convs, dense;
+  @override
   final List<String> labels;
   SymbolNet._(this.convs, this.dense, this.labels);
 
-  static Future<SymbolNet> load() async {
-    final j = jsonDecode(await rootBundle.loadString('assets/symbol_model.json'));
+  static Future<SymbolNet> load() async =>
+      fromJsonString(await rootBundle.loadString('assets/symbol_model.json'));
+
+  static SymbolNet fromJsonString(String text) {
+    final j = jsonDecode(text);
     NetLayer layer(dynamic c) => NetLayer(
         List<int>.from(c['shape']), _f16(c['w'] as String), _f16(c['b'] as String));
     return SymbolNet._(
@@ -122,6 +133,7 @@ class SymbolNet {
   }
 
   /// Class probabilities for a 48×48 image (0..1, white ink on black).
+  @override
   Float32List predict(Float32List img, double aspect) {
     var x = img;
     var h = 48, w = 48, c = 1;

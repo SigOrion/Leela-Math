@@ -81,7 +81,10 @@ jobs:
             body=$(grep -E "$pat" logcat.txt | grep -v RcsClientLib | head -60 | cut -c1-300 | sed ':a;N;$!ba;s/%/%25/g;s/\n/%0A/g')
             echo "::warning title=$pat::${body:0:20000}"
           done
+          st=$(grep -m1 "LM_SELFTEST" logcat.txt | sed 's/.*LM_SELFTEST/LM_SELFTEST/')
+          echo "::warning title=selftest::${st:-missing}"
           test -s pid_after_launch.txt && test -s pid_after_try.txt
+          echo "$st" | grep -q "engine=tflite"
       - uses: actions/upload-artifact@v4
         if: always()
         with:

@@ -1,9 +1,37 @@
 import 'package:flutter/material.dart';
 
 import 'collect/collect_screen.dart';
+import 'recog/math_worker.dart';
+import 'recog/symbol_net.dart';
 import 'try/try_screen.dart';
 
-void main() => runApp(const LeelaMathApp());
+/// Started once at launch; the try screen reuses it.
+late final Future<MathWorker> mathWorker;
+
+void main() {
+  WidgetsFlutterBinding.ensureInitialized();
+  mathWorker = MathWorker.start();
+  runApp(const LeelaMathApp());
+  _selfTest();
+}
+
+/// Recognises a drawn "12+3" once and logs engine and time (read by CI).
+Future<void> _selfTest() async {
+  try {
+    final w = await mathWorker;
+    List<P> line(List<List<double>> pts, double dx) => [for (final p in pts) P(p[0] + dx, p[1], 0)];
+    final strokes = <List<P>>[
+      line([[0, 0], [0, 60]], 0), // 1
+      line([[0, 10], [20, 0], [35, 15], [0, 60], [40, 60]], 30), // 2
+      line([[0, 30], [40, 30]], 90), line([[20, 10], [20, 50]], 90), // +
+      line([[0, 5], [30, 0], [10, 28], [35, 40], [0, 60]], 150), // 3
+    ];
+    final r = await w.recognize(strokes);
+    debugPrint('LM_SELFTEST engine=${r.engine} ms=${r.ms} text=${r.chunks.map((c) => c.math).join(' ')}');
+  } catch (e) {
+    debugPrint('LM_SELFTEST failed: $e');
+  }
+}
 
 class LeelaMathApp extends StatelessWidget {
   const LeelaMathApp({super.key});
