@@ -9,6 +9,8 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     defaults:
       run:
         working-directory: app
@@ -29,3 +31,13 @@ jobs:
         with:
           name: leela-math-test-apk
           path: app/build/app/outputs/flutter-apk/app-release.apk
+      - name: Publish as the "test-apk" pre-release (easy phone download)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: test-apk
+          name: Leela Math test APK
+          prerelease: true
+          make_latest: false
+          target_commitish: ${{ github.sha }}
+          body: "Test build from ${{ github.sha }}. Install app-release.apk on an Android phone."
+          files: app/build/app/outputs/flutter-apk/app-release.apk
