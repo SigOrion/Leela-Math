@@ -51,7 +51,7 @@ Strokes _unpack(List s) => [
 ReadResult _read(SymbolModel net, String engine, Strokes strokes) {
   final sw = Stopwatch()..start();
   final (up, ang) = straighten(strokes);
-  final lines = [for (final l in splitLines(up)) readLine(net, l)];
+  final lines = readPad(net, up);
   return ReadResult(ang, lines, sw.elapsedMilliseconds, engine);
 }
 
@@ -74,9 +74,11 @@ class MathWorker {
         for (final line in m[2] as List)
           [
             for (final it in line as List)
-              it[0] == 'op'
-                  ? Item.op(it[1] as String, it[2] as double)
-                  : Item.ink(_unpack(it[1] as List))
+              switch (it[0]) {
+                'op' => Item.op(it[1] as String, it[2] as double),
+                'frac' => Item.frac(_unpack(it[1] as List), _unpack(it[2] as List)),
+                _ => Item.ink(_unpack(it[1] as List)),
+              }
           ]
       ],
       m[3] as int,
@@ -134,7 +136,11 @@ class MathWorker {
           for (final line in r.lines)
             [
               for (final it in line)
-                it.op != null ? ['op', it.op, it.prob] : ['ink', _pack(it.ink!)]
+                it.op != null
+                    ? ['op', it.op, it.prob]
+                    : it.num != null
+                        ? ['frac', _pack(it.num!), _pack(it.den!)]
+                        : ['ink', _pack(it.ink!)]
             ]
         ],
         r.ms,

@@ -10,7 +10,7 @@ import 'symbol_net.dart';
 class FeedbackSender {
   static const _url = 'https://jznyhlohnlgyjmfkvplc.supabase.co/rest/v1/math_line_feedback';
   static const _key = 'sb_publishable_fI8EyC9vwVULzw9uk9bXuQ_AuIoqO7A';
-  static const appVersion = '0.4';
+  static const appVersion = '0.5';
 
   /// Returns null on success, or a short error.
   static Future<String?> send({

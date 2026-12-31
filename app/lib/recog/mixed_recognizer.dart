@@ -73,6 +73,21 @@ class MixedRecognizer {
           }
           buf.write(op);
           chunks.add(Chunk(op, true, it.prob));
+        } else if (it.num != null) {
+          // A fraction: read top and bottom separately, write as a/b.
+          String a = '?', b = '?';
+          try {
+            if (useWords) {
+              a = await _readInk(it.num!, '');
+              b = await _readInk(it.den!, '');
+            }
+          } catch (_) {}
+          a = a.replaceAll(' ', '');
+          b = b.replaceAll(' ', '');
+          final f = '${a.length > 1 && RegExp(r'[^0-9০-৯]').hasMatch(a) ? '($a)' : a}/'
+              '${b.length > 1 && RegExp(r'[^0-9০-৯]').hasMatch(b) ? '($b)' : b}';
+          buf.write(f);
+          chunks.add(Chunk(f, false));
         } else {
           String t;
           try {
