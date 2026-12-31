@@ -61,14 +61,17 @@ Strokes _unpack(List s) => [
 List<Strokes> splitChunks(Strokes up) {
   if (up.isEmpty) return [];
   final boxes = [for (var i = 0; i < up.length; i++) Group(up, [i])];
-  final hs = [for (final b in boxes) if (b.h > 0) b.h];
-  final ref = math.max(hs.isEmpty ? 1.0 : median(hs), 1.0);
+  // Size of a letter: the tall strokes, not vowel signs, dots or the
+  // headline, which would make every gap between letters look like a
+  // gap between words and cut words into pieces.
+  final hs = [for (final b in boxes) if (b.h > 0) b.h]..sort();
+  final ref = math.max(hs.isEmpty ? 1.0 : hs[(hs.length * 0.8).floor().clamp(0, hs.length - 1)], 1.0);
   final order = List.generate(up.length, (i) => i)
     ..sort((a, b) => boxes[a].x0.compareTo(boxes[b].x0));
   final chunks = <List<int>>[];
   var right = -double.infinity;
   for (final i in order) {
-    if (chunks.isEmpty || boxes[i].x0 - right > 0.8 * ref) {
+    if (chunks.isEmpty || boxes[i].x0 - right > 0.6 * ref) {
       chunks.add([i]);
     } else {
       chunks.last.add(i);
@@ -83,7 +86,10 @@ List<Strokes> splitChunks(Strokes up) {
 MathResult _recognize(SymbolModel net, String engine, Strokes strokes) {
   final sw = Stopwatch()..start();
   final (cx, cy) = centre(strokes);
-  final ang = lineAngle(strokes);
+  var ang = lineAngle(strokes);
+  // Ordinary handwriting drifts a little; only straighten a clear tilt, so
+  // an upright word is never turned by a wrong estimate.
+  if (ang != null && ang.abs() < 20 * math.pi / 180) ang = 0;
   if (ang == null) {
     // One symbol or no clear line: let the line recognizer try turns.
     final r = recognizeLine(net, strokes);

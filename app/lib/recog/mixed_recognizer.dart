@@ -63,7 +63,10 @@ class MixedRecognizer {
                 ..points = [for (final p in s) mlkit.StrokePoint(x: p.x, y: p.y, t: p.t)]
           ];
         try {
-          final c = await _ink.recognize(ink);
+          final pre = out.map((c) => c.text).join(' ');
+          final c = await _ink.recognize(ink,
+              context: mlkit.DigitalInkRecognitionContext(
+                  preContext: pre.isEmpty ? null : '$pre '));
           if (c.isNotEmpty) word = c.first.text.trim();
         } catch (_) {
           word = '';
