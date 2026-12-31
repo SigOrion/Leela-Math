@@ -42,6 +42,8 @@ button:focus-visible{outline:3px solid var(--coral);outline-offset:2px}
 .chip{border:1px solid var(--line);border-radius:10px;padding:4px 8px;font-size:14px;display:flex;gap:6px;align-items:baseline}
 .chip b{font:600 20px "Noto Sans Bengali",Inter,serif}.chip span{color:var(--muted);font-size:12px}
 .chip.low{border-color:var(--coral)}
+#fb{margin:0 0 12px}.fbrow{display:flex;flex-wrap:wrap;gap:8px}.fbrow input{flex:1 1 160px;min-height:44px;font-size:16px;padding:0 10px;border:1px solid var(--line);border-radius:10px;background:transparent;color:inherit}
+#fbmsg{font-size:13px;color:var(--muted);margin-top:4px}
 #ms{font-size:13px;color:var(--muted)}
 </style>
 </head>
@@ -59,6 +61,14 @@ button:focus-visible{outline:3px solid var(--coral);outline-offset:2px}
   <div id="out"></div>
   <div id="meta"></div>
   <div class="chips" id="chips"></div>
+  <div id="fb" hidden>
+    <div class="fbrow">
+      <button id="fbok">ঠিক হয়েছে ✓</button>
+      <input id="fbwant" placeholder="ভুল হলে সঠিকটা লিখুন" autocomplete="off">
+      <button id="fbbad" class="main">ভুল, পাঠান</button>
+    </div>
+    <div id="fbmsg"></div>
+  </div>
   <div id="seen"><canvas id="mini" width="48" height="48"></canvas><span>প্রথম চিহ্নটা মডেল এভাবে দেখে (৪৮×৪৮)।</span></div>
   <div class="note">
     পরীক্ষামূলক সংস্করণ v0.2:
@@ -377,7 +387,7 @@ const esc = (t) => String(t).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
 function run() {
   if (!strokes.length || !NET) { out.textContent = ""; meta.textContent = ""; chips.innerHTML = ""; return; }
   const t = performance.now();
-  const r = recognizeLine(strokes);
+  const r = recognizeLine(strokes); window.LMlast = { strokes, r };
   out.textContent = r.text;
   const deg = Math.round(((-r.angle * 180 / Math.PI) % 360 + 540) % 360 - 180);
   meta.textContent = `লেখার দিক: ${Math.abs(deg) < 8 ? "সোজা" : deg + "° ঘোরানো"} · ${r.groups.length}টা চিহ্ন · ${Math.round(performance.now() - t)} ms`;
@@ -394,7 +404,35 @@ function run() {
 document.getElementById("clear").addEventListener("click", () => { strokes = []; t0 = null; run(); draw(); });
 document.getElementById("undo").addEventListener("click", () => { strokes.pop(); draw(); run(); });
 addEventListener("resize", resize); resize();
+window.LMreset = () => { strokes = []; t0 = null; run(); draw(); };
 if (!NET) out.textContent = "মডেল ফাইল যোগ করা হয়নি।";
+}
+</script>
+<script>
+{
+  const fb = document.getElementById("fb"), msg = document.getElementById("fbmsg"), want = document.getElementById("fbwant");
+  let db = null, sent = 0;
+  window.claude?.use?.("db").then((d) => { db = d; if (d) fb.hidden = false; }).catch(() => {});
+  async function save(ok) {
+    const cur = window.LMlast;
+    if (!db || !cur || !cur.strokes.length) { msg.textContent = "আগে কিছু লিখুন।"; return; }
+    if (!ok && !want.value.trim()) { msg.textContent = "সঠিকটা লিখে তারপর পাঠান।"; want.focus(); return; }
+    const pad = document.getElementById("pad").getBoundingClientRect();
+    const doc = {
+      ok, want: ok ? cur.r.text : want.value.trim(), got: cur.r.text,
+      angle: Math.round(cur.r.angle * 180 / Math.PI),
+      groups: cur.r.groups.map((g) => [g.label, Math.round(g.prob * 100), g.idx.length]),
+      strokes: JSON.stringify(cur.strokes.map((s) => s.map((p) => [Math.round(p[0]), Math.round(p[1]), p[2]]))),
+      pad: [Math.round(pad.width), Math.round(pad.height)], model: "v0.2", at: new Date().toISOString(),
+    };
+    msg.textContent = "পাঠানো হচ্ছে…";
+    try {
+      await db.doc("feedback/" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6)).set(doc);
+      sent++; msg.textContent = `জমা হয়েছে, ধন্যবাদ (${sent}টা)। নতুন করে লিখুন।`; want.value = ""; window.LMreset?.();
+    } catch (e) { msg.textContent = "জমা হয়নি: " + (e && e.message ? e.message : "অজানা সমস্যা"); }
+  }
+  document.getElementById("fbok").addEventListener("click", () => save(true));
+  document.getElementById("fbbad").addEventListener("click", () => save(false));
 }
 </script>
 </body>
