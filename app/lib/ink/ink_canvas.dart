@@ -123,7 +123,7 @@ class _InkPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     if (showGuides) {
       final guide = Paint()
-        ..color = Colors.blueGrey.withOpacity(0.25)
+        ..color = Colors.blueGrey.withValues(alpha: 0.25)
         ..strokeWidth = 1;
       final base = size.height * 0.75;
       canvas.drawLine(Offset(0, base), Offset(size.width, base), guide);
