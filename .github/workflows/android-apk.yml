@@ -26,7 +26,15 @@ jobs:
           channel: stable
       - run: flutter pub get
       - run: flutter analyze --no-fatal-infos
-      - run: flutter build apk --release
+      - name: Build APK
+        run: |
+          set -o pipefail
+          flutter build apk --release 2>&1 | tee build.log
+      - name: Report build errors
+        if: failure()
+        run: |
+          body=$(grep -iE "error|what went wrong|failed|exception|cause" build.log | grep -v "^\s*at " | head -60 | cut -c1-300 | sed ':a;N;$!ba;s/%/%25/g;s/\n/%0A/g')
+          echo "::warning title=build::${body:0:20000}"
       - uses: actions/upload-artifact@v4
         with:
           name: leela-math-test-apk
