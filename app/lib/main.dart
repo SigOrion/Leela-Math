@@ -23,11 +23,12 @@ Future<void> _selfTest() async {
     final strokes = <List<P>>[
       line([[0, 0], [0, 60]], 0), // 1
       line([[0, 10], [20, 0], [35, 15], [0, 60], [40, 60]], 30), // 2
-      line([[0, 30], [40, 30]], 90), line([[20, 10], [20, 50]], 90), // +
+      line([[0, 30], [20, 31], [40, 29]], 90), line([[20, 10], [21, 30], [19, 50]], 90), // +
       line([[0, 5], [30, 0], [10, 28], [35, 40], [0, 60]], 150), // 3
     ];
-    final r = await w.recognize(strokes);
-    debugPrint('LM_SELFTEST engine=${r.engine} ms=${r.ms} text=${r.chunks.map((c) => c.math).join(' ')}');
+    final r = await w.read(strokes);
+    final items = [for (final l in r.lines) for (final it in l) it.op ?? 'ink'].join(' ');
+    debugPrint('LM_SELFTEST engine=${r.engine} ms=${r.ms} text=$items');
   } catch (e) {
     debugPrint('LM_SELFTEST failed: $e');
   }

@@ -4,18 +4,15 @@ import 'package:google_mlkit_digital_ink_recognition/google_mlkit_digital_ink_re
 import 'math_worker.dart';
 import 'symbol_net.dart';
 
-/// One piece of a written line: either a Bengali word (read by ML Kit) or
-/// math (read by our own model).
+/// One piece of the result: ML Kit's reading of some ink, or an operator
+/// our model found.
 class Chunk {
   final String text;
-  final bool isWord;
-  final String mlkitText;
-  final String mathText;
-  final double mathProb;
-  const Chunk(this.text, this.isWord, this.mlkitText, this.mathText, this.mathProb);
+  final bool isOp;
+  final double prob;
+  const Chunk(this.text, this.isOp, [this.prob = 0]);
 
-  Map<String, Object> toJson() =>
-      {'text': text, 'word': isWord, 'mlkit': mlkitText, 'math': mathText, 'p': mathProb};
+  Map<String, Object> toJson() => {'text': text, 'op': isOp, 'p': prob};
 }
 
 class MixedResult {
@@ -27,9 +24,8 @@ class MixedResult {
   const MixedResult(this.text, this.angle, this.chunks, this.mathMs, this.wordMs, this.engine);
 }
 
-/// Bengali letters and vowel signs, not Bengali digits (০-৯) or ৳.
-final _bnLetter = RegExp('[\u0981-\u09D7\u09DC-\u09E3]');
-final _latinWord = RegExp(r'^(sin|cos|tan|cot|sec|cosec|log)$');
+const _bnDigits = '০১২৩৪৫৬৭৮৯';
+bool _isDigit(String c) => _bnDigits.contains(c) || (c.codeUnitAt(0) >= 48 && c.codeUnitAt(0) <= 57);
 
 class MixedRecognizer {
   static const lang = 'bn';
@@ -46,37 +42,51 @@ class MixedRecognizer {
 
   void close() => _ink.close();
 
+  Future<String> _readInk(Strokes ink, String pre) async {
+    final m = mlkit.Ink()
+      ..strokes = [
+        for (final s in ink)
+          mlkit.Stroke()..points = [for (final p in s) mlkit.StrokePoint(x: p.x, y: p.y, t: p.t)]
+      ];
+    final c = await _ink.recognize(m,
+        context: mlkit.DigitalInkRecognitionContext(preContext: pre.isEmpty ? null : pre));
+    return c.isEmpty ? '' : c.first.text.trim();
+  }
+
   Future<MixedResult> recognize(Strokes input, {bool useWords = true}) async {
     final strokes = [for (final s in input) if (s.isNotEmpty) s];
     if (strokes.isEmpty) return const MixedResult('', 0, [], 0, 0, '');
-    // Math runs in a background isolate, so the screen stays responsive.
-    final m = await math.recognize(strokes);
+    // Operators and line layout come from the background isolate.
+    final r = await math.read(strokes);
     final sw = Stopwatch()..start();
-    final out = <Chunk>[];
-    for (final ch in m.chunks) {
-      var word = '';
-      if (useWords) {
-        final ink = mlkit.Ink()
-          ..strokes = [
-            for (final s in ch.up)
-              mlkit.Stroke()
-                ..points = [for (final p in s) mlkit.StrokePoint(x: p.x, y: p.y, t: p.t)]
-          ];
-        try {
-          final pre = out.map((c) => c.text).join(' ');
-          final c = await _ink.recognize(ink,
-              context: mlkit.DigitalInkRecognitionContext(
-                  preContext: pre.isEmpty ? null : '$pre '));
-          if (c.isNotEmpty) word = c.first.text.trim();
-        } catch (_) {
-          word = '';
+    final chunks = <Chunk>[];
+    final lines = <String>[];
+    for (final line in r.lines) {
+      final buf = StringBuffer();
+      for (final it in line) {
+        if (it.op != null) {
+          var op = it.op!;
+          // Crossed strokes between letters are the variable x, not ×.
+          final prev = buf.toString().trimRight();
+          if (op == '×' && (prev.isEmpty || !(_isDigit(prev[prev.length - 1]) || prev.endsWith(')')))) {
+            op = 'x';
+          }
+          buf.write(op);
+          chunks.add(Chunk(op, true, it.prob));
+        } else {
+          String t;
+          try {
+            t = useWords ? await _readInk(it.ink!, buf.toString()) : '';
+          } catch (_) {
+            t = '';
+          }
+          if (t.isEmpty) t = '?';
+          buf.write(t);
+          chunks.add(Chunk(t, false));
         }
       }
-      final isWord = word.isNotEmpty &&
-          (_bnLetter.hasMatch(word) || _latinWord.hasMatch(word.toLowerCase()));
-      out.add(Chunk(isWord ? word : ch.math, isWord, word, ch.math, ch.prob));
+      lines.add(buf.toString());
     }
-    return MixedResult(out.map((c) => c.text).join(' '), m.angle ?? 0, out, m.ms,
-        sw.elapsedMilliseconds, m.engine);
+    return MixedResult(lines.join('\n'), r.angle, chunks, r.ms, sw.elapsedMilliseconds, r.engine);
   }
 }

@@ -196,8 +196,8 @@ class _TryScreenState extends State<TryScreen> {
                       Chip(
                         visualDensity: VisualDensity.compact,
                         backgroundColor:
-                            c.isWord ? Colors.indigo.withValues(alpha: 0.1) : Colors.teal.withValues(alpha: 0.1),
-                        label: Text('${c.isWord ? "শব্দ" : "অঙ্ক"}: ${c.text}'),
+                            !c.isOp ? Colors.indigo.withValues(alpha: 0.1) : Colors.teal.withValues(alpha: 0.1),
+                        label: Text('${c.isOp ? "চিহ্ন" : "লেখা"}: ${c.text}'),
                       ),
                   ],
                 ),
