@@ -42,7 +42,7 @@ jobs:
           flutter build apk --release --split-per-abi \
             --build-number=${{ github.run_number }} \
             --dart-define=BUILD=${{ github.run_number }} 2>&1 | tee build.log
-          msg=$(git log -1 --format=%s)
+          msg=$(cat RELEASE_NOTES.txt 2>/dev/null || git log -1 --format=%s)
           printf '{"build": %s, "sha": "%s", "notes": %s}\n' "${{ github.run_number }}" "${{ github.sha }}" "$(jq -Rn --arg m "$msg" '$m')" > build/app/outputs/flutter-apk/version.json
           ls -la build/app/outputs/flutter-apk/
       - name: Report build errors
