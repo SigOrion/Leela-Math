@@ -17,6 +17,7 @@ void main() {
         for (final s in c['strokes'])
           [for (final p in s) P((p[0] as num).toDouble(), (p[1] as num).toDouble(), (p[2] as num).toInt())]
       ];
+      debugFractions = Platform.environment['DBG'] != null;
       final (up, ang) = straighten(strokes);
       if (Platform.environment['DBG'] != null) { print('angle $ang'); for (final s in up) { final b = Box([s]); print('  x ${b.x0.round()}-${b.x1.round()} y ${b.y0.round()}-${b.y1.round()}'); } }
       final desc = [

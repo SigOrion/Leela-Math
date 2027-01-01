@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import '../ink/ink_canvas.dart';
 import '../main.dart' show mathWorker;
 import '../recog/feedback.dart';
+import '../recog/line_recognizer.dart' show centre, rotate;
 import '../recog/mixed_recognizer.dart';
 import '../recog/symbol_net.dart';
 
@@ -38,6 +39,15 @@ class _TryScreenState extends State<TryScreen> {
   List<List<P>>? _lastStrokes; // last inserted piece, for ✓/✗
   MixedResult? _lastResult;
   int _lastStart = 0, _lastEnd = 0; // where that piece sits in the line
+
+  // What earlier pieces told us: writing direction and size. Short pieces
+  // (a lone "=", a number) use these when they have no clue of their own.
+  double? _angleHint, _refHint;
+
+  /// The question being solved; its words help pick sensible readings.
+  final _question = TextEditingController(
+      text:
+          'রিমির কাছে সুমির দ্বিগুণ কলম আছে। দুজনের মোট ১৮টি কলম। কার কাছে কতটি কলম আছে?');
   bool _busy = false, _again = false;
   String _fbMsg = '';
   final _padKey = GlobalKey();
@@ -82,10 +92,17 @@ class _TryScreenState extends State<TryScreen> {
     });
   }
 
+  int _downSeen = 0;
+
   void _onInk() {
     // Recognise after a short pause once the finger is lifted.
     if (_ink.penDown) {
       _timer?.cancel();
+      final n = _ink.strokes.length;
+      if (_flow && n != _downSeen) {
+        _downSeen = n;
+        if (n >= 2 && _startsNewWord()) _run(upTo: n - 1);
+      }
       return;
     }
     final n = _ink.strokeEnds;
@@ -156,6 +173,49 @@ class _TryScreenState extends State<TryScreen> {
     _lastEnd = pos;
   }
 
+  /// Removes the last inserted piece from the line and puts the cursor
+  /// there, so a re-read of it can take its place.
+  void _replaceLast() {
+    final text = _line.text;
+    if (_lastEnd > text.length || _lastStart >= _lastEnd) return;
+    _line.value = TextEditingValue(
+      text: text.substring(0, _lastStart) + text.substring(_lastEnd),
+      selection: TextSelection.collapsed(offset: _lastStart),
+    );
+  }
+
+  bool _barUnderLast(List<List<P>> now) {
+    if (now.isEmpty || now.first.length < 2) return false;
+    final last = _lastStrokes!;
+    final ang = _angleHint ?? 0;
+    final all = [...last, ...now];
+    final (cx, cy) = centre(all);
+    final l = rotate(last, ang, cx, cy), b = rotate([now.first], ang, cx, cy);
+    double x0(List<List<P>> ss) =>
+        ss.expand((s) => s).map((p) => p.x).reduce(math.min);
+    double x1(List<List<P>> ss) =>
+        ss.expand((s) => s).map((p) => p.x).reduce(math.max);
+    double y0(List<List<P>> ss) =>
+        ss.expand((s) => s).map((p) => p.y).reduce(math.min);
+    double y1(List<List<P>> ss) =>
+        ss.expand((s) => s).map((p) => p.y).reduce(math.max);
+    final bw = x1(b) - x0(b), bh = y1(b) - y0(b);
+    if (bw < 20 || bh > 0.3 * bw) return false; // not a flat bar
+    final lw = x1(l) - x0(l), lh = y1(l) - y0(l);
+    final ov = math.min(x1(l), x1(b)) - math.max(x0(l), x0(b));
+    if (ov < 0.5 * math.min(lw, bw)) return false;
+    final by = (y0(b) + y1(b)) / 2;
+    return by > y1(l) - 0.3 * lh && by - y1(l) < 0.9 * lh;
+  }
+
+  Set<String> _vocab() => {
+        for (final w in _question.text.split(RegExp(r'[\s,।?!.;:()]+')))
+          if (w.isNotEmpty) ...[
+            w,
+            w.replaceAll(RegExp(r'(ের|র|কে|তে|টি|টা)$'), '')
+          ]
+      };
+
   void _backspace() {
     final text = _line.text;
     final sel = _line.selection;
@@ -182,21 +242,75 @@ class _TryScreenState extends State<TryScreen> {
           [for (final p in s.points) P(p.x, p.y, p.t)]
       ];
 
-  Future<void> _run() async {
+  /// The user's shortcut: touching down back at the start of the box, at
+  /// letter height, means the word is finished, so read it at once.
+  /// Not for a headline or ি (they start at the top), nor a fraction bar
+  /// (it starts below).
+  bool _startsNewWord() {
+    final ss = _ink.strokes;
+    final prev = ss.sublist(0, ss.length - 1);
+    final p = ss.last.points.first;
+    double x0 = double.infinity, x1 = -double.infinity;
+    double y0 = double.infinity, y1 = -double.infinity;
+    var t0 = 1 << 30, t1 = 0;
+    for (final s in prev) {
+      for (final q in s.points) {
+        x0 = math.min(x0, q.x);
+        x1 = math.max(x1, q.x);
+        y0 = math.min(y0, q.y);
+        y1 = math.max(y1, q.y);
+        t0 = math.min(t0, q.t);
+        t1 = math.max(t1, q.t);
+      }
+    }
+    final w = x1 - x0, h = y1 - y0;
+    if ((_angleHint ?? 0).abs() > 0.35) return false; // tilted: skip
+    if (w < 1.2 * h || w < 60 || t1 - t0 < 500) return false;
+    if (_maybeUnfinishedAt(prev.last)) return false;
+    return p.x < x0 + 0.2 * w && p.y > y0 + 0.3 * h && p.y < y1 + 0.1 * h;
+  }
+
+  bool _maybeUnfinishedAt(dynamic stroke) {
+    final pts = stroke.points;
+    double x0 = double.infinity, x1 = -double.infinity;
+    double y0 = double.infinity, y1 = -double.infinity;
+    for (final q in pts) {
+      x0 = math.min(x0, q.x);
+      x1 = math.max(x1, q.x);
+      y0 = math.min(y0, q.y);
+      y1 = math.max(y1, q.y);
+    }
+    final w = x1 - x0, h = y1 - y0;
+    return w > 20 && h < 0.3 * w;
+  }
+
+  Future<void> _run({int? upTo}) async {
     final rec = _rec;
     if (rec == null) return;
     // Never stack runs: if one is going, run once more when it ends.
     if (_busy) {
-      _again = true;
+      // The quick "new word" read is skipped if a read is already going;
+      // the pause-based read will pick the word up.
+      if (upTo == null) _again = true;
       return;
     }
     _busy = true;
-    final strokes = _strokes();
-    final k = strokes.length;
+    _timer?.cancel();
+    final allPad = _strokes();
+    final padStrokes =
+        upTo != null && upTo < allPad.length ? allPad.sublist(0, upTo) : allPad;
+    final k = padStrokes.length;
+    // A fraction whose top went up on a pause: if the new writing starts
+    // with a bar right under the last piece, read them together and put
+    // the result in place of that piece.
+    final merge = _flow && _lastStrokes != null && _barUnderLast(padStrokes);
+    final strokes = merge ? [..._lastStrokes!, ...padStrokes] : padStrokes;
+    rec.vocab = _vocab();
     MixedResult? r;
     if (strokes.any((s) => s.isNotEmpty)) {
       try {
-        r = await rec.recognize(strokes, useWords: _wordsReady);
+        r = await rec.recognize(strokes,
+            useWords: _wordsReady, angleHint: _angleHint, refHint: _refHint);
       } catch (_) {}
     }
     _busy = false;
@@ -213,7 +327,10 @@ class _TryScreenState extends State<TryScreen> {
         // line here; the new-line button is what starts a new line.
         final t =
             r.text.trim().split('\n').where((l) => l.isNotEmpty).join(' ');
+        if (merge) _replaceLast();
         _insert(t);
+        if (r.angle.abs() > 0 || r.ref > 0) _angleHint = r.angle;
+        if (r.ref > 0) _refHint = r.ref;
         _lastStrokes = strokes;
         _lastResult = r;
         _ink.removeFirst(k);
@@ -317,6 +434,19 @@ class _TryScreenState extends State<TryScreen> {
       body: SafeArea(
         child: Column(
           children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 6, 12, 0),
+              child: TextField(
+                controller: _question,
+                maxLines: 2,
+                minLines: 1,
+                style: const TextStyle(fontSize: 13),
+                decoration: const InputDecoration(
+                    isDense: true,
+                    labelText: 'প্রশ্ন (এর শব্দ দেখে অদ্ভুত পাঠ বাদ দেয়)',
+                    border: OutlineInputBorder()),
+              ),
+            ),
             // Fixed-height result area: it scrolls on its own, so the
             // writing pad below never moves while you write.
             SizedBox(

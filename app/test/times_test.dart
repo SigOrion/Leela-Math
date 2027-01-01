@@ -11,5 +11,8 @@ void main() {
     expect(fixTimes('x.৩'), 'x·৩');
     expect(fixTimes('২.৫x৩'), '২.৫×৩');
     expect(fixTimes('(২+৩)x৪'), '(২+৩)×৪');
+    expect(fixTimes('২৫%৫'), '২৫÷৫');
+    expect(fixTimes('২০% এর'), '২০% এর');
+    expect(fixTimes('১২ % ৪'), '১২÷৪');
   });
 }

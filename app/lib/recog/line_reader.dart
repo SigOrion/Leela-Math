@@ -70,7 +70,7 @@ double _p80(List<double> a) {
 /// (dots, vowel signs, the headline) stay with the line they touch.
 List<List<int>> lineIndices(List<Box> boxes, {List<double?>? centres}) {
   if (boxes.isEmpty) return [];
-  final ref = math.max(_p80([for (final b in boxes) b.h]), 8.0);
+  final ref = math.max(_p80([for (final b in boxes) b.h]), _refFloor);
   final lines = <List<int>>[];
   final bands = <List<double>>[]; // [y0, y1] of each line's main strokes
   for (var i = 0; i < boxes.length; i++) {
@@ -145,7 +145,7 @@ List<Fraction> findFractions(Strokes strokes) {
   final boxes = [
     for (final s in strokes) Box([s])
   ];
-  final ref = math.max(_p80([for (final b in boxes) b.h]), 8.0);
+  final ref = math.max(_p80([for (final b in boxes) b.h]), _refFloor);
   final used = <int>{};
   final out = <Fraction>[];
   // Longest bars first, so an outer bar claims its writing.
@@ -153,21 +153,26 @@ List<Fraction> findFractions(Strokes strokes) {
     for (var i = 0; i < n; i++)
       if (_straight(strokes[i]) &&
           boxes[i].w > 0.5 * ref &&
-          boxes[i].h < 0.25 * boxes[i].w)
+          boxes[i].h < 0.3 * boxes[i].w)
         i
   ]..sort((a, b) => boxes[b].w.compareTo(boxes[a].w));
   for (final i in bars) {
     if (used.contains(i)) continue;
     final bar = boxes[i];
-    final lo = bar.x0 - 0.15 * bar.w, hi = bar.x1 + 0.15 * bar.w;
+    // Finger-written digits are often wider than the bar or hang past
+    // its ends: a part belongs to the bar if its centre is over the bar
+    // (with some margin) and it mostly overlaps it.
+    final lo = bar.x0 - 0.25 * bar.w, hi = bar.x1 + 0.25 * bar.w;
     final num = <int>[], den = <int>[];
     for (var j = 0; j < n; j++) {
       if (j == i || used.contains(j)) continue;
       final o = boxes[j];
-      if (o.x0 < lo || o.x1 > hi) continue;
-      if (o.y1 <= bar.cy + 0.2 * ref && bar.cy - o.y1 < 0.7 * ref) {
+      if (o.cx < lo || o.cx > hi) continue;
+      final ov = math.min(o.x1, bar.x1) - math.max(o.x0, bar.x0);
+      if (ov < 0.6 * math.max(o.w, 1)) continue;
+      if (o.y1 <= bar.cy + 0.25 * ref && bar.cy - o.y1 < 1.0 * ref) {
         num.add(j);
-      } else if (o.y0 >= bar.cy - 0.2 * ref && o.y0 - bar.cy < 0.7 * ref) {
+      } else if (o.y0 >= bar.cy - 0.25 * ref && o.y0 - bar.cy < 1.0 * ref) {
         den.add(j);
       }
     }
@@ -177,9 +182,27 @@ List<Fraction> findFractions(Strokes strokes) {
     if (num.isEmpty || den.isEmpty || !real(num) || !real(den)) continue;
     // Small marks above a Bengali headline (চন্দ্রবিন্দু, the top of a
     // vowel sign) are not a numerator: both parts must be full height.
-    final nb = Box([for (final j in num) strokes[j]]),
-        db = Box([for (final j in den) strokes[j]]);
-    if (nb.h < 0.45 * ref || db.h < 0.45 * ref) continue;
+    bool tall(List<int> part) => part.any((j) => boxes[j].h >= 0.45 * ref);
+    if (!tall(num) || !tall(den)) continue;
+    // Letters hang from a Bengali headline and cross or touch it; the top
+    // and bottom of a fraction stand apart from the bar.
+    final touching =
+        [...num, ...den].where((j) => _cross(strokes[i], strokes[j])).length;
+    if (const bool.fromEnvironment('DBGF') || _dbgFrac) {
+      // ignore: avoid_print
+      print(
+          'frac? bar=$i num=$num den=$den touching=$touching ref=${ref.round()} '
+          'bar=${bar.x0.round()}-${bar.x1.round()},${bar.cy.round()} '
+          'num=${[
+        for (final j in num)
+          '${boxes[j].x0.round()}-${boxes[j].x1.round()}/${boxes[j].y0.round()}-${boxes[j].y1.round()}'
+      ]} '
+          'den=${[
+        for (final j in den)
+          '${boxes[j].x0.round()}-${boxes[j].x1.round()}/${boxes[j].y0.round()}-${boxes[j].y1.round()}'
+      ]}');
+    }
+    if (touching >= num.length + den.length) continue;
     // Pull in strokes that belong to the numerator/denominator above/below
     // those already found (e.g. a tall digit reaching past the window).
     out.add(Fraction(i, num, den));
@@ -189,7 +212,20 @@ List<Fraction> findFractions(Strokes strokes) {
 }
 
 /// Reads the whole pad: lines from top to bottom, each a list of items.
-List<List<Item>> readPad(SymbolModel net, Strokes strokes) {
+/// Smallest writing height to assume. A piece holding only "=" or "÷" has
+/// no letters to measure, so the caller passes the height seen in earlier
+/// pieces and we never assume less than 70% of it.
+double _refFloor = 8;
+bool _dbgFrac = false;
+set debugFractions(bool v) => _dbgFrac = v;
+
+/// Writing height measured in the last [readPad] call (0 if none).
+double seenRef = 0;
+
+List<List<Item>> readPad(SymbolModel net, Strokes strokes, {double? refHint}) {
+  _refFloor =
+      refHint != null && refHint > 0 ? math.max(8.0, 0.7 * refHint) : 8.0;
+  seenRef = 0;
   final fr = findFractions(strokes);
   final inFrac = <int, Fraction>{};
   for (final f in fr) {
@@ -234,7 +270,8 @@ List<List<Item>> readPad(SymbolModel net, Strokes strokes) {
             Box([strokes[j]]).h
         ]
     ];
-    final lineRef = math.max(_p80(hs), 8.0);
+    final lineRef = math.max(_p80(hs), _refFloor);
+    if (hs.length >= 2) seenRef = math.max(seenRef, math.max(_p80(hs), 8.0));
     void flush() {
       if (run.isNotEmpty) items.addAll(readLine(net, [...run], refH: lineRef));
       run.clear();
@@ -279,14 +316,19 @@ List<Item> _splitScripts(List<Item> items, double ref) {
       out.add(it);
       continue;
     }
-    final boxes = [for (final s in ink) Box([s])];
+    final boxes = [
+      for (final s in ink) Box([s])
+    ];
     int kind(int i) {
       final b = boxes[i];
       if (b.h >= 0.7 * ref || b.w >= 1.2 * ref) return 0;
+      // Dots (a tap, the nukta of ড় য়) are not powers or subscripts.
+      if (math.max(b.w, b.h) < 0.25 * ref) return 0;
       if (b.cy < mid - 0.35 * ref && b.y1 < mid + 0.1 * ref) return 1;
       if (b.cy > mid + 0.35 * ref && b.y0 > mid - 0.1 * ref) return -1;
       return 0;
     }
+
     final k = [for (var i = 0; i < ink.length; i++) kind(i)];
     // A script must not overlap a base stroke and must have one to its
     // left, close by.
@@ -299,7 +341,8 @@ List<Item> _splitScripts(List<Item> items, double ref) {
         final o = boxes[j];
         final ov = math.min(o.x1, b.x1) - math.max(o.x0, b.x0);
         if (ov > 0.25 * math.max(b.w, 1)) overlaps = true;
-        if (o.x1 <= b.x0 + 0.25 * b.w && b.x0 - o.x1 < 0.8 * ref) hasBase = true;
+        if (o.x1 <= b.x0 + 0.25 * b.w && b.x0 - o.x1 < 0.8 * ref)
+          hasBase = true;
       }
       if (overlaps || !hasBase) k[i] = 0;
     }
@@ -336,7 +379,7 @@ Strokes _gatherDivision(Strokes line, double? refH) {
   final boxes = [
     for (final s in line) Box([s])
   ];
-  final ref = refH ?? math.max(_p80([for (final b in boxes) b.h]), 8.0);
+  final ref = refH ?? math.max(_p80([for (final b in boxes) b.h]), _refFloor);
   final taken = <int>{};
   final after = <int, List<int>>{};
   for (var i = 0; i < n; i++) {
@@ -413,7 +456,7 @@ List<Item> readLine(SymbolModel net, Strokes line0, {double? refH}) {
   final boxes = [
     for (final s in line) Box([s])
   ];
-  final ref = refH ?? math.max(_p80([for (final b in boxes) b.h]), 8.0);
+  final ref = refH ?? math.max(_p80([for (final b in boxes) b.h]), _refFloor);
   final band = Box(line);
   final topCut = band.y0 + 0.25 * band.h, botCut = band.y1 - 0.1 * band.h;
   bool bar(int i) =>
@@ -495,7 +538,11 @@ List<Item> readLine(SymbolModel net, Strokes line0, {double? refH}) {
       final d = _deg(line[i]);
       final crossesNext = i + 1 < n && _cross(line[i], line[i + 1]);
       final crossesPrev = i > 0 && _cross(line[i], line[i - 1]);
-      if (d > 100 && d < 160 && !crossesNext && !crossesPrev && alone(i, const [])) {
+      if (d > 100 &&
+          d < 160 &&
+          !crossesNext &&
+          !crossesPrev &&
+          alone(i, const [])) {
         final r = rasterize([line[i]]);
         final p = net.predict(r.img, r.aspect);
         final k = net.labels.indexOf('slash');
@@ -524,11 +571,131 @@ List<Item> readLine(SymbolModel net, Strokes line0, {double? refH}) {
 }
 
 /// Turns a tilted single line upright; several lines are taken as written.
-(Strokes, double) straighten(Strokes strokes) {
-  final lines = splitLines(strokes);
-  if (lines.length != 1) return (strokes, 0);
-  var ang = lineAngle(strokes);
+(Strokes, double) straighten(Strokes strokes, {double? hint}) {
+  final ang = writingAngle(strokes, hint: hint);
   if (ang == null || ang.abs() < 20 * math.pi / 180) return (strokes, 0);
   final (cx, cy) = centre(strokes);
   return (rotate(strokes, ang, cx, cy), ang);
+}
+
+/// True if [bar] has writing centred on it on both sides, as a fraction
+/// bar does (top and bottom over its middle). A slash has its neighbours
+/// beyond its ends instead.
+bool _stacked(List<P> bar, Strokes all) {
+  final dx = bar.last.x - bar.first.x, dy = bar.last.y - bar.first.y;
+  final len = math.sqrt(dx * dx + dy * dy);
+  if (len == 0) return false;
+  final ux = dx / len, uy = dy / len, nx = -uy, ny = ux;
+  final mx = (bar.first.x + bar.last.x) / 2,
+      my = (bar.first.y + bar.last.y) / 2;
+  var above = false, below = false;
+  for (final s in all) {
+    if (identical(s, bar) || s.isEmpty) continue;
+    final b = Box([s]);
+    final cx = b.cx - mx, cy = b.cy - my;
+    final along = cx * ux + cy * uy, off = cx * nx + cy * ny;
+    if (along.abs() > 0.25 * len) continue;
+    if (off > 0.3 * len) below = true;
+    if (off < -0.3 * len) above = true;
+  }
+  return above && below;
+}
+
+/// Estimates the direction the writing runs in, as an angle to rotate by.
+///
+/// Short pieces (one word, one number, a lone "=" or a fraction) are what
+/// continuous writing sends, and the spread of their strokes says little
+/// about direction. So, in order:
+/// 1. A long straight stroke (the Bengali headline, a fraction bar, the
+///    bars of = − ÷) runs along the line; its drawing direction (people
+///    draw these left to right) also tells right from left.
+/// 2. Otherwise the angle of the previous piece, if given.
+/// 3. Otherwise, for a long piece only, the spread of stroke centres.
+double? writingAngle(Strokes strokes, {double? hint}) {
+  if (strokes.isEmpty) return null;
+  final all = Box(strokes);
+  final size = math.max(all.w, all.h);
+  // 1. the longest straight stroke that spans a good part of the piece
+  double best = 0;
+  double? ang;
+  double ext(List<P> s) {
+    final b = Box([s]);
+    return math.max(b.w, b.h);
+  }
+
+  double slen(List<P> s) {
+    final dx = s.last.x - s.first.x, dy = s.last.y - s.first.y;
+    return math.sqrt(dx * dx + dy * dy);
+  }
+
+  double dirOf(List<P> s) =>
+      math.atan2(s.last.y - s.first.y, s.last.x - s.first.x);
+  double diff(double a, double b) {
+    var d = (a - b).abs() % math.pi;
+    return math.min(d, math.pi - d);
+  }
+
+  if (strokes.length >= 2) {
+    for (var i = 0; i < strokes.length; i++) {
+      final s = strokes[i];
+      if (s.length < 2 || !_straight(s)) continue;
+      final len = slen(s);
+      if (len < 0.45 * size || len < 25) continue;
+      // Not one arm of x, × or +: no similar straight stroke crosses it.
+      var crossed = false, parallelTwin = false, longest = true;
+      for (var j = 0; j < strokes.length; j++) {
+        if (j == i) continue;
+        final o = strokes[j];
+        final e = ext(o);
+        if (e > len / 1.1) longest = false;
+        if (o.length >= 2 && _straight(o) && slen(o) > 0.6 * len) {
+          if (_cross(s, o)) crossed = true;
+          if (diff(dirOf(s), dirOf(o)) < 0.3) parallelTwin = true;
+        }
+      }
+      if (crossed) continue;
+      // A headline, fraction bar or ÷ bar is longer than everything else;
+      // the two bars of = are a parallel pair.
+      if (!longest && !parallelTwin) continue;
+      // It must span (almost) the whole piece along its own direction, as
+      // a headline, fraction bar or the bars of = do. A slash between two
+      // numbers does not: the numbers stick out past its ends.
+      final d = dirOf(s), ux = math.cos(d), uy = math.sin(d);
+      var pmin = double.infinity, pmax = -double.infinity;
+      for (final o in strokes) {
+        for (final p in o) {
+          final q = p.x * ux + p.y * uy;
+          pmin = math.min(pmin, q);
+          pmax = math.max(pmax, q);
+        }
+      }
+      if (len < 0.8 * (pmax - pmin) && !_stacked(s, strokes)) continue;
+      if (len > best) {
+        best = len;
+        ang = dirOf(s);
+      }
+    }
+  }
+  if (ang != null) {
+    // ang is the stroke's direction; we return the rotation that undoes
+    // it. A stroke drawn right to left on upright writing (rare) would
+    // read as upside down; only trust a flip when the hint agrees.
+    if (ang.abs() > 150 * math.pi / 180 &&
+        (hint == null || hint.abs() < 90 * math.pi / 180)) {
+      return 0;
+    }
+    return -ang;
+  }
+  // 2. previous piece's direction
+  if (hint != null) return hint;
+  // 3. centres, when the piece is clearly a run of symbols in writing
+  // order (lineAngle checks that the centres advance as writing goes on).
+  if (strokes.length < 3) return 0;
+  final a = lineAngle(strokes);
+  if (a == null) return 0;
+  final (cx, cy) = centre(strokes);
+  final r = Box(rotate(strokes, a, cx, cy));
+  // Turning must make the piece clearly more line-like than it already is.
+  final before = all.w / math.max(all.h, 1), after = r.w / math.max(r.h, 1);
+  return after >= math.max(1.5, 1.25 * before) ? a : 0;
 }

@@ -38,7 +38,11 @@ class ReadResult {
   final List<List<Item>> lines;
   final int ms;
   final String engine;
-  const ReadResult(this.angle, this.lines, this.ms, this.engine);
+
+  /// Writing height seen (0 if none), to pass back as a hint next time.
+  final double ref;
+  const ReadResult(this.angle, this.lines, this.ms, this.engine,
+      [this.ref = 0]);
 }
 
 List<List<List<double>>> _pack(Strokes s) => [
@@ -55,11 +59,12 @@ Strokes _unpack(List s) => [
         ]
     ];
 
-ReadResult _read(SymbolModel net, String engine, Strokes strokes) {
+ReadResult _read(SymbolModel net, String engine, Strokes strokes,
+    double? angleHint, double? refHint) {
   final sw = Stopwatch()..start();
-  final (up, ang) = straighten(strokes);
-  final lines = readPad(net, up);
-  return ReadResult(ang, lines, sw.elapsedMilliseconds, engine);
+  final (up, ang) = straighten(strokes, hint: angleHint);
+  final lines = readPad(net, up, refHint: refHint);
+  return ReadResult(ang, lines, sw.elapsedMilliseconds, engine, seenRef);
 }
 
 /// Runs our math recognition in a background isolate so the screen never
@@ -92,6 +97,7 @@ class MathWorker {
       ],
       m[3] as int,
       m[4] as String,
+      (m[5] as num).toDouble(),
     ));
   }
 
@@ -118,11 +124,12 @@ class MathWorker {
     return w = MathWorker._(h[0] as SendPort, h[1] as String);
   }
 
-  Future<ReadResult> read(Strokes strokes) {
+  Future<ReadResult> read(Strokes strokes,
+      {double? angleHint, double? refHint}) {
     final id = _next++;
     final c = Completer<ReadResult>();
     _pending[id] = c;
-    _send.send([id, _pack(strokes)]);
+    _send.send([id, _pack(strokes), angleHint, refHint]);
     return c.future;
   }
 
@@ -142,7 +149,8 @@ class MathWorker {
     reply.send([port.sendPort, engine]);
     port.listen((m) {
       final id = m[0] as int;
-      final r = _read(net, engine, _unpack(m[1] as List));
+      final r = _read(
+          net, engine, _unpack(m[1] as List), m[2] as double?, m[3] as double?);
       reply.send([
         id,
         r.angle,
@@ -159,6 +167,7 @@ class MathWorker {
         ],
         r.ms,
         r.engine,
+        r.ref,
       ]);
     });
   }
