@@ -59,6 +59,40 @@ class InkController extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Moves all ink up or down (so it travels with scrolled content).
+  void shift(double dy) {
+    if (dy == 0) return;
+    for (final s in _strokes) {
+      for (var i = 0; i < s.points.length; i++) {
+        final p = s.points[i];
+        s.points[i] = InkPoint(p.x, p.y + dy, p.t);
+      }
+    }
+    notifyListeners();
+  }
+
+  /// If the last stroke was a tap (barely moved, quick), removes it and
+  /// returns where it landed.
+  Offset? takeTap(
+      {bool Function(Offset at)? where, double slop = 12, int maxMs = 350}) {
+    if (_strokes.isEmpty || penDown) return null;
+    final pts = _strokes.last.points;
+    double x0 = pts.first.x, x1 = x0, y0 = pts.first.y, y1 = y0;
+    for (final p in pts) {
+      x0 = math.min(x0, p.x);
+      x1 = math.max(x1, p.x);
+      y0 = math.min(y0, p.y);
+      y1 = math.max(y1, p.y);
+    }
+    if (x1 - x0 > slop || y1 - y0 > slop) return null;
+    if (pts.last.t - pts.first.t > maxMs) return null;
+    final at = Offset((x0 + x1) / 2, (y0 + y1) / 2);
+    if (where != null && !where(at)) return null;
+    _strokes.removeLast();
+    notifyListeners();
+    return at;
+  }
+
   void undo() {
     if (_strokes.isEmpty) return;
     _strokes.removeLast();
@@ -90,9 +124,6 @@ class InkCanvas extends StatefulWidget {
   /// the fingers moved. The stroke the first finger had started is dropped.
   final void Function(Offset delta)? onTwoFingerPan;
 
-  /// Draws a transparent layer (for writing over other content).
-  final bool transparent;
-
   const InkCanvas({
     super.key,
     required this.controller,
@@ -100,7 +131,6 @@ class InkCanvas extends StatefulWidget {
     this.strokeWidth = 4,
     this.showGuides = true,
     this.onTwoFingerPan,
-    this.transparent = false,
   });
 
   @override

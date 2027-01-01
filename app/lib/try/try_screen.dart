@@ -44,10 +44,22 @@ class _TryScreenState extends State<TryScreen> {
   // (a lone "=", a number) use these when they have no clue of their own.
   double? _angleHint, _refHint;
 
+  /// Practice questions (job-exam style, simple arithmetic first).
+  static const questions = [
+    'একটি দোকানে ৩৫০টি কলম ছিল। ১২৫টি বিক্রি হলো, পরে আরও ৭৫টি আনা হলো। এখন দোকানে কয়টি কলম আছে?',
+    'একটি খাতার দাম ৪৫ টাকা হলে ১২টি খাতার দাম কত?',
+    '৮টি কলমের দাম ৯৬ টাকা হলে ৫টি কলমের দাম কত?',
+    'রহিমের কাছে ৫০০ টাকা ছিল। সে ৪৫ টাকা দরে ৬টি খাতা কিনে বাকি টাকা ৫ জনকে সমান ভাগে দিল। প্রত্যেকে কত টাকা পেল?',
+  ];
+  int _qi = 0;
+
   /// The question being solved; its words help pick sensible readings.
-  final _question = TextEditingController(
-      text:
-          'রিমির কাছে সুমির দ্বিগুণ কলম আছে। দুজনের মোট ১৮টি কলম। কার কাছে কতটি কলম আছে?');
+  final _question = TextEditingController(text: questions[0]);
+  final _scroll = ScrollController();
+  final _lineKey = GlobalKey();
+  static const _lineStyle = TextStyle(
+      fontSize: 24, fontWeight: FontWeight.w600, color: Colors.black87);
+  static const _linePad = EdgeInsets.symmetric(horizontal: 12, vertical: 8);
   bool _busy = false, _again = false;
   String _fbMsg = '';
   final _padKey = GlobalKey();
@@ -108,6 +120,11 @@ class _TryScreenState extends State<TryScreen> {
     final n = _ink.strokeEnds;
     if (n == _seen) return;
     _seen = n;
+    // A quick tap on the line's text moves the cursor instead of writing.
+    if (_flow && _ink.takeTap(where: _placeCursor) != null) {
+      if (_ink.isEmpty) _timer?.cancel();
+      return;
+    }
     _timer?.cancel();
     final wait = !_flow
         ? 700
@@ -336,6 +353,7 @@ class _TryScreenState extends State<TryScreen> {
         _ink.removeFirst(k);
       }
     });
+    _keepLineInView();
     if (_again) {
       _again = false;
       _run();
@@ -402,6 +420,94 @@ class _TryScreenState extends State<TryScreen> {
     }
   }
 
+  /// Moves the cursor to a tap at [at] (pad coordinates) if it falls on
+  /// the current line; returns whether it did.
+  bool _placeCursor(Offset at) {
+    final pad = _padKey.currentContext?.findRenderObject() as RenderBox?;
+    final box = _lineKey.currentContext?.findRenderObject() as RenderBox?;
+    if (pad == null || box == null || !box.hasSize) return false;
+    final local = box.globalToLocal(pad.localToGlobal(at));
+    final r = Offset.zero & box.size;
+    if (!r.inflate(6).contains(local)) return false;
+    final tp = TextPainter(
+      text: TextSpan(text: _line.text, style: _lineStyle),
+      textDirection: TextDirection.ltr,
+    )..layout(maxWidth: math.max(1, box.size.width - _linePad.horizontal));
+    final pos =
+        tp.getPositionForOffset(local - Offset(_linePad.left, _linePad.top));
+    setState(() => _line.selection = TextSelection.collapsed(
+        offset: pos.offset.clamp(0, _line.text.length)));
+    return true;
+  }
+
+  /// Two fingers scroll the page; ink on screen travels with it.
+  void _scrollBy(double fingerDy) {
+    if (!_scroll.hasClients) return;
+    final pos = _scroll.position;
+    final to = (pos.pixels - fingerDy).clamp(0.0, pos.maxScrollExtent);
+    final moved = to - pos.pixels;
+    if (moved == 0) return;
+    _scroll.jumpTo(to);
+    _ink.shift(-moved);
+    // The last piece's ink is kept in screen positions (to join a late
+    // fraction bar); move it too.
+    final last = _lastStrokes;
+    if (last != null) {
+      _lastStrokes = [
+        for (final st in last) [for (final p in st) P(p.x, p.y - moved, p.t)]
+      ];
+    }
+  }
+
+  /// After text goes up, keep the current line in the upper part of the
+  /// screen so there is room to write below it. Only with an empty pad,
+  /// so ink never jumps while you write.
+  void _keepLineInView() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_ink.isEmpty || !_scroll.hasClients) return;
+      final pad = _padKey.currentContext?.findRenderObject() as RenderBox?;
+      final box = _lineKey.currentContext?.findRenderObject() as RenderBox?;
+      if (pad == null || box == null) return;
+      final top = pad.globalToLocal(box.localToGlobal(Offset.zero)).dy;
+      final bottom = top + box.size.height;
+      final limit = pad.size.height * 0.4;
+      if (bottom > limit) _scrollBy(-(bottom - limit));
+    });
+  }
+
+  void _pickQuestion(int i, [String? text]) {
+    setState(() {
+      _qi = i;
+      _question.text = text ?? questions[i];
+      _lines.clear();
+      _line.clear();
+      _lastStrokes = null;
+      _result = null;
+    });
+    _ink.clear();
+    _seen = _ink.strokeEnds;
+    if (_scroll.hasClients) _scroll.jumpTo(0);
+  }
+
+  Future<void> _ownQuestion() async {
+    final ctl = TextEditingController();
+    final t = await showDialog<String>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('নিজের প্রশ্ন'),
+        content: TextField(controller: ctl, maxLines: 4, autofocus: true),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(c), child: const Text('বাতিল')),
+          FilledButton(
+              onPressed: () => Navigator.pop(c, ctl.text.trim()),
+              child: const Text('ঠিক আছে')),
+        ],
+      ),
+    );
+    if (t != null && t.isNotEmpty) _pickQuestion(-1, t);
+  }
+
   void _commit() {
     if (_flow) {
       if (_line.text.trim().isNotEmpty) _lines.add(_line.text.trim());
@@ -414,14 +520,49 @@ class _TryScreenState extends State<TryScreen> {
     _ink.clear();
     _seen = _ink.strokeEnds;
     setState(() => _result = null);
+    _keepLineInView();
   }
 
   @override
   void dispose() {
     _timer?.cancel();
+    _scroll.dispose();
     _ink.dispose();
     _rec?.close();
     super.dispose();
+  }
+
+  Widget _lineView() {
+    final t = _line.text;
+    final c = _line.selection.isValid
+        ? _line.selection.baseOffset.clamp(0, t.length)
+        : t.length;
+    return Container(
+      key: _lineKey,
+      width: double.infinity,
+      margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+      padding: _linePad,
+      constraints: const BoxConstraints(minHeight: 48),
+      decoration: BoxDecoration(
+        color: Colors.teal.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: t.isEmpty
+          ? const Text('যেকোনো জায়গায় লিখুন, থামলে এখানে উঠবে',
+              style: TextStyle(fontSize: 15, color: Colors.black38))
+          : Text.rich(
+              TextSpan(style: _lineStyle, children: [
+                TextSpan(text: t.substring(0, c)),
+                const WidgetSpan(
+                    alignment: PlaceholderAlignment.middle,
+                    child: SizedBox(
+                        width: 2,
+                        height: 26,
+                        child: ColoredBox(color: Colors.teal))),
+                TextSpan(text: t.substring(c)),
+              ]),
+            ),
+    );
   }
 
   @override
@@ -430,137 +571,130 @@ class _TryScreenState extends State<TryScreen> {
     final deg =
         r == null ? 0 : ((-r.angle * 180 / math.pi) % 360 + 540) % 360 - 180;
     return Scaffold(
-      appBar: AppBar(title: const Text('শব্দ + অঙ্ক পরীক্ষা')),
+      appBar: AppBar(
+        title: Text(_qi >= 0 ? 'প্রশ্ন ${_qi + 1}' : 'নিজের প্রশ্ন'),
+        actions: [
+          PopupMenuButton<int>(
+            tooltip: 'প্রশ্ন বদলান',
+            icon: const Icon(Icons.list_alt),
+            onSelected: (i) => i < 0 ? _ownQuestion() : _pickQuestion(i),
+            itemBuilder: (_) => [
+              for (var i = 0; i < questions.length; i++)
+                PopupMenuItem(
+                    value: i,
+                    child: Text('${i + 1}. ${questions[i]}',
+                        maxLines: 2, overflow: TextOverflow.ellipsis)),
+              const PopupMenuItem(value: -1, child: Text('নিজের প্রশ্ন লিখুন')),
+            ],
+          ),
+        ],
+      ),
       body: SafeArea(
         child: Column(
           children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(12, 6, 12, 0),
-              child: TextField(
-                controller: _question,
-                maxLines: 2,
-                minLines: 1,
-                style: const TextStyle(fontSize: 13),
-                decoration: const InputDecoration(
-                    isDense: true,
-                    labelText: 'প্রশ্ন (এর শব্দ দেখে অদ্ভুত পাঠ বাদ দেয়)',
-                    border: OutlineInputBorder()),
-              ),
-            ),
-            // Fixed-height result area: it scrolls on its own, so the
-            // writing pad below never moves while you write.
-            SizedBox(
-              height: 190,
-              child: SingleChildScrollView(
-                reverse: true,
-                child: Column(
-                  children: [
-                    if (_lines.isNotEmpty)
-                      Container(
-                        width: double.infinity,
-                        padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-                        child: Text(_lines.join('\n'),
-                            style: const TextStyle(
-                                fontSize: 16, color: Colors.black54)),
-                      ),
-                    Container(
-                      width: double.infinity,
-                      margin: const EdgeInsets.all(12),
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 14, vertical: 10),
-                      constraints: const BoxConstraints(minHeight: 64),
-                      decoration: BoxDecoration(
-                        color: Colors.teal.withValues(alpha: 0.08),
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: _flow
-                          ? TextField(
-                              controller: _line,
-                              readOnly: true,
-                              showCursor: true,
-                              maxLines: null,
-                              decoration: const InputDecoration(
-                                  border: InputBorder.none,
-                                  isCollapsed: true,
-                                  hintText: 'লিখুন, থামলে এখানে উঠবে'),
-                              style: const TextStyle(
-                                  fontSize: 26, fontWeight: FontWeight.w600),
-                            )
-                          : Text(r?.text.isNotEmpty == true ? r!.text : '—',
-                              style: const TextStyle(
-                                  fontSize: 28, fontWeight: FontWeight.w600)),
-                    ),
-                    if (r != null)
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 12),
-                        child: Wrap(
-                          spacing: 6,
-                          runSpacing: 6,
-                          children: [
-                            for (final c in r.chunks)
-                              Chip(
-                                visualDensity: VisualDensity.compact,
-                                backgroundColor: !c.isOp
-                                    ? Colors.indigo.withValues(alpha: 0.1)
-                                    : Colors.teal.withValues(alpha: 0.1),
-                                label: Text(
-                                    '${c.isOp ? "চিহ্ন" : "লেখা"}: ${c.text}'),
-                              ),
-                          ],
-                        ),
-                      ),
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 6, 16, 0),
-                      child: Row(children: [
-                        Expanded(
-                          child: Text(
-                            [
-                              if (r != null)
-                                'দিক: ${deg.abs() < 8 ? "সোজা" : "${deg.round()}° ঘোরানো"}',
-                              if (_status.isNotEmpty) _status,
-                            ].join(' · '),
-                            style: const TextStyle(
-                                fontSize: 12, color: Colors.black54),
-                          ),
-                        ),
-                        if (_fbMsg.isNotEmpty)
-                          Text(_fbMsg,
-                              style: const TextStyle(
-                                  fontSize: 12, color: Colors.teal)),
-                        const Text('একটানা', style: TextStyle(fontSize: 12)),
-                        Switch(
-                          value: _flow,
-                          onChanged: (v) => setState(() {
-                            _flow = v;
-                            _line.clear();
-                            _lastStrokes = null;
-                          }),
-                        ),
-                        if (!_wordsReady && !_downloading && _rec != null)
-                          TextButton(
-                              onPressed: _download,
-                              child: const Text('আবার নামান')),
-                      ]),
-                    ),
-                  ],
-                ),
-              ),
-            ),
             Expanded(
-              child: Container(
-                margin: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  border: Border.all(color: Colors.black12),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                clipBehavior: Clip.antiAlias,
-                child: InkCanvas(
-                    key: _padKey, controller: _ink, showGuides: false),
+              child: Stack(
+                children: [
+                  // The page: question, finished lines, the current line,
+                  // and empty room below. It moves only with two fingers.
+                  Positioned.fill(
+                    child: SingleChildScrollView(
+                      controller: _scroll,
+                      physics: const NeverScrollableScrollPhysics(),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Container(
+                            margin: const EdgeInsets.fromLTRB(12, 10, 12, 4),
+                            padding: const EdgeInsets.all(12),
+                            decoration: BoxDecoration(
+                              color: Colors.amber.withValues(alpha: 0.12),
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: Text(_question.text,
+                                style:
+                                    const TextStyle(fontSize: 17, height: 1.5)),
+                          ),
+                          for (final l in _lines)
+                            Padding(
+                              padding: const EdgeInsets.fromLTRB(24, 4, 24, 4),
+                              child: Text(l,
+                                  style: const TextStyle(
+                                      fontSize: 22, color: Colors.black87)),
+                            ),
+                          if (_flow)
+                            _lineView()
+                          else
+                            Padding(
+                              padding: const EdgeInsets.fromLTRB(24, 4, 24, 4),
+                              child: Text(
+                                  r?.text.isNotEmpty == true ? r!.text : '—',
+                                  style: _lineStyle),
+                            ),
+                          if (r != null && !_flow)
+                            Padding(
+                              padding:
+                                  const EdgeInsets.symmetric(horizontal: 12),
+                              child: Wrap(
+                                spacing: 6,
+                                runSpacing: 6,
+                                children: [
+                                  for (final c in r.chunks)
+                                    Chip(
+                                      visualDensity: VisualDensity.compact,
+                                      label: Text(
+                                          '${c.isOp ? "চিহ্ন" : "লেখা"}: ${c.text}'),
+                                    ),
+                                ],
+                              ),
+                            ),
+                          const SizedBox(height: 900),
+                        ],
+                      ),
+                    ),
+                  ),
+                  Positioned.fill(
+                    child: InkCanvas(
+                      key: _padKey,
+                      controller: _ink,
+                      showGuides: false,
+                      onTwoFingerPan: (d) => _scrollBy(d.dy),
+                    ),
+                  ),
+                ],
               ),
             ),
             Padding(
-              padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+              padding: const EdgeInsets.fromLTRB(12, 2, 4, 0),
+              child: Row(children: [
+                Expanded(
+                  child: Text(
+                    [
+                      if (r != null)
+                        'দিক: ${deg.abs() < 8 ? "সোজা" : "${deg.round()}° ঘোরানো"}',
+                      if (_status.isNotEmpty) _status,
+                      if (_fbMsg.isNotEmpty) _fbMsg,
+                    ].join(' · '),
+                    maxLines: 2,
+                    style: const TextStyle(fontSize: 12, color: Colors.black54),
+                  ),
+                ),
+                if (!_wordsReady && !_downloading && _rec != null)
+                  TextButton(
+                      onPressed: _download, child: const Text('আবার নামান')),
+                const Text('একটানা', style: TextStyle(fontSize: 12)),
+                Switch(
+                  value: _flow,
+                  onChanged: (v) => setState(() {
+                    _flow = v;
+                    _line.clear();
+                    _lastStrokes = null;
+                  }),
+                ),
+              ]),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
               child: Row(children: [
                 IconButton(
                     tooltip: 'শেষ দাগ মুছুন',
@@ -568,15 +702,7 @@ class _TryScreenState extends State<TryScreen> {
                     icon: const Icon(Icons.undo)),
                 IconButton(
                     tooltip: 'সব মুছুন',
-                    onPressed: () {
-                      _ink.clear();
-                      _seen = _ink.strokeEnds;
-                      setState(() {
-                        _result = null;
-                        _line.clear();
-                        _lastStrokes = null;
-                      });
-                    },
+                    onPressed: () => _pickQuestion(_qi, _question.text),
                     icon: const Icon(Icons.delete_outline)),
                 IconButton(
                     tooltip: 'কার্সরের আগের অক্ষর মুছুন',
