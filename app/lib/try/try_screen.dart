@@ -65,7 +65,9 @@ class _TryScreenState extends State<TryScreen> {
     setState(() {
       _downloading = false;
       _wordsReady = ok;
-      _status = ok ? '' : 'নামানো যায়নি। ইন্টারনেট চালু করে আবার চেষ্টা করুন। ততক্ষণ শুধু অঙ্ক চিনবে।';
+      _status = ok
+          ? ''
+          : 'নামানো যায়নি। ইন্টারনেট চালু করে আবার চেষ্টা করুন। ততক্ষণ শুধু অঙ্ক চিনবে।';
     });
   }
 
@@ -79,7 +81,8 @@ class _TryScreenState extends State<TryScreen> {
   }
 
   List<List<P>> _strokes() => [
-        for (final s in _ink.strokes) [for (final p in s.points) P(p.x, p.y, p.t)]
+        for (final s in _ink.strokes)
+          [for (final p in s.points) P(p.x, p.y, p.t)]
       ];
 
   Future<void> _run() async {
@@ -102,7 +105,8 @@ class _TryScreenState extends State<TryScreen> {
     if (!mounted) return;
     setState(() {
       _result = r;
-      if (r != null) _status = 'অঙ্ক ${r.mathMs} ms (${r.engine}) · শব্দ ${r.wordMs} ms';
+      if (r != null)
+        _status = 'অঙ্ক ${r.mathMs} ms (${r.engine}) · শব্দ ${r.wordMs} ms';
     });
     if (_again) {
       _again = false;
@@ -122,8 +126,11 @@ class _TryScreenState extends State<TryScreen> {
           title: const Text('সঠিকটা লিখুন'),
           content: TextField(controller: ctl, autofocus: true),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(c), child: const Text('বাতিল')),
-            FilledButton(onPressed: () => Navigator.pop(c, ctl.text.trim()), child: const Text('পাঠান')),
+            TextButton(
+                onPressed: () => Navigator.pop(c), child: const Text('বাতিল')),
+            FilledButton(
+                onPressed: () => Navigator.pop(c, ctl.text.trim()),
+                child: const Text('পাঠান')),
           ],
         ),
       );
@@ -134,10 +141,15 @@ class _TryScreenState extends State<TryScreen> {
     setState(() => _fbMsg = 'পাঠানো হচ্ছে…');
     final size = _padKey.currentContext?.size;
     final err = await FeedbackSender.send(
-        ok: ok, want: want, strokes: strokes, result: _result,
-        padW: size?.width ?? 0, padH: size?.height ?? 0);
+        ok: ok,
+        want: want,
+        strokes: strokes,
+        result: _result,
+        padW: size?.width ?? 0,
+        padH: size?.height ?? 0);
     if (!mounted) return;
-    setState(() => _fbMsg = err == null ? 'জমা হয়েছে, ধন্যবাদ।' : 'জমা হয়নি: $err');
+    setState(() =>
+        _fbMsg = err == null ? 'জমা হয়েছে, ধন্যবাদ।' : 'জমা হয়নি: $err');
     if (err == null) _commit();
   }
 
@@ -160,65 +172,89 @@ class _TryScreenState extends State<TryScreen> {
   @override
   Widget build(BuildContext context) {
     final r = _result;
-    final deg = r == null ? 0 : ((-r.angle * 180 / math.pi) % 360 + 540) % 360 - 180;
+    final deg =
+        r == null ? 0 : ((-r.angle * 180 / math.pi) % 360 + 540) % 360 - 180;
     return Scaffold(
       appBar: AppBar(title: const Text('শব্দ + অঙ্ক পরীক্ষা')),
       body: SafeArea(
         child: Column(
           children: [
-            if (_lines.isNotEmpty)
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-                child: Text(_lines.join('\n'),
-                    style: const TextStyle(fontSize: 16, color: Colors.black54)),
-              ),
-            Container(
-              width: double.infinity,
-              margin: const EdgeInsets.all(12),
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-              constraints: const BoxConstraints(minHeight: 64),
-              decoration: BoxDecoration(
-                color: Colors.teal.withValues(alpha: 0.08),
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Text(r?.text.isNotEmpty == true ? r!.text : '—',
-                  style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w600)),
-            ),
-            if (r != null)
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-                child: Wrap(
-                  spacing: 6,
-                  runSpacing: 6,
+            // Fixed-height result area: it scrolls on its own, so the
+            // writing pad below never moves while you write.
+            SizedBox(
+              height: 190,
+              child: SingleChildScrollView(
+                reverse: true,
+                child: Column(
                   children: [
-                    for (final c in r.chunks)
-                      Chip(
-                        visualDensity: VisualDensity.compact,
-                        backgroundColor:
-                            !c.isOp ? Colors.indigo.withValues(alpha: 0.1) : Colors.teal.withValues(alpha: 0.1),
-                        label: Text('${c.isOp ? "চিহ্ন" : "লেখা"}: ${c.text}'),
+                    if (_lines.isNotEmpty)
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                        child: Text(_lines.join('\n'),
+                            style: const TextStyle(
+                                fontSize: 16, color: Colors.black54)),
                       ),
+                    Container(
+                      width: double.infinity,
+                      margin: const EdgeInsets.all(12),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 14, vertical: 10),
+                      constraints: const BoxConstraints(minHeight: 64),
+                      decoration: BoxDecoration(
+                        color: Colors.teal.withValues(alpha: 0.08),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Text(r?.text.isNotEmpty == true ? r!.text : '—',
+                          style: const TextStyle(
+                              fontSize: 28, fontWeight: FontWeight.w600)),
+                    ),
+                    if (r != null)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                        child: Wrap(
+                          spacing: 6,
+                          runSpacing: 6,
+                          children: [
+                            for (final c in r.chunks)
+                              Chip(
+                                visualDensity: VisualDensity.compact,
+                                backgroundColor: !c.isOp
+                                    ? Colors.indigo.withValues(alpha: 0.1)
+                                    : Colors.teal.withValues(alpha: 0.1),
+                                label: Text(
+                                    '${c.isOp ? "চিহ্ন" : "লেখা"}: ${c.text}'),
+                              ),
+                          ],
+                        ),
+                      ),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 6, 16, 0),
+                      child: Row(children: [
+                        Expanded(
+                          child: Text(
+                            [
+                              if (r != null)
+                                'দিক: ${deg.abs() < 8 ? "সোজা" : "${deg.round()}° ঘোরানো"}',
+                              if (_status.isNotEmpty) _status,
+                            ].join(' · '),
+                            style: const TextStyle(
+                                fontSize: 12, color: Colors.black54),
+                          ),
+                        ),
+                        if (_fbMsg.isNotEmpty)
+                          Text(_fbMsg,
+                              style: const TextStyle(
+                                  fontSize: 12, color: Colors.teal)),
+                        if (!_wordsReady && !_downloading && _rec != null)
+                          TextButton(
+                              onPressed: _download,
+                              child: const Text('আবার নামান')),
+                      ]),
+                    ),
                   ],
                 ),
               ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 6, 16, 0),
-              child: Row(children: [
-                Expanded(
-                  child: Text(
-                    [
-                      if (r != null) 'দিক: ${deg.abs() < 8 ? "সোজা" : "${deg.round()}° ঘোরানো"}',
-                      if (_status.isNotEmpty) _status,
-                    ].join(' · '),
-                    style: const TextStyle(fontSize: 12, color: Colors.black54),
-                  ),
-                ),
-                if (_fbMsg.isNotEmpty)
-                  Text(_fbMsg, style: const TextStyle(fontSize: 12, color: Colors.teal)),
-                if (!_wordsReady && !_downloading && _rec != null)
-                  TextButton(onPressed: _download, child: const Text('আবার নামান')),
-              ]),
             ),
             Expanded(
               child: Container(
@@ -229,13 +265,15 @@ class _TryScreenState extends State<TryScreen> {
                   borderRadius: BorderRadius.circular(12),
                 ),
                 clipBehavior: Clip.antiAlias,
-                child: InkCanvas(key: _padKey, controller: _ink, showGuides: false),
+                child: InkCanvas(
+                    key: _padKey, controller: _ink, showGuides: false),
               ),
             ),
             Padding(
               padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
               child: Row(children: [
-                OutlinedButton(onPressed: _ink.undo, child: const Text('এক দাগ মুছুন')),
+                OutlinedButton(
+                    onPressed: _ink.undo, child: const Text('এক দাগ মুছুন')),
                 const SizedBox(width: 8),
                 OutlinedButton(
                     onPressed: () {
@@ -255,7 +293,8 @@ class _TryScreenState extends State<TryScreen> {
                     onPressed: () => _send(false),
                     icon: const Icon(Icons.close)),
                 const SizedBox(width: 6),
-                FilledButton(onPressed: _commit, child: const Text('পরের লাইন')),
+                FilledButton(
+                    onPressed: _commit, child: const Text('পরের লাইন')),
               ]),
             ),
           ],

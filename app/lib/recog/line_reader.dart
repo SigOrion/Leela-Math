@@ -233,6 +233,42 @@ List<List<Item>> readPad(SymbolModel net, Strokes strokes) {
   return out;
 }
 
+/// People often put the two dots of ÷ in later (after the next number).
+/// Moves such dots right after their bar, so ÷ is read as one symbol.
+Strokes _gatherDivision(Strokes line, double? refH) {
+  final n = line.length;
+  if (n < 3) return line;
+  final boxes = [for (final s in line) Box([s])];
+  final ref = refH ?? math.max(_p80([for (final b in boxes) b.h]), 8.0);
+  final taken = <int>{};
+  final after = <int, List<int>>{};
+  for (var i = 0; i < n; i++) {
+    final b = boxes[i];
+    if (!(_straight(line[i]) && b.w > 0.3 * ref && b.h < 0.3 * b.w)) continue;
+    int? up, down;
+    for (var j = 0; j < n; j++) {
+      if (j == i || taken.contains(j)) continue;
+      final o = boxes[j];
+      if (math.max(o.w, o.h) >= 0.45 * ref || o.w >= 0.6 * b.w) continue;
+      if (o.x1 < b.x0 - 0.2 * b.w || o.x0 > b.x1 + 0.2 * b.w) continue;
+      final dy = o.cy - b.cy;
+      if (dy.abs() >= 0.9 * ref) continue;
+      if (dy < 0 && up == null) up = j;
+      if (dy > 0 && down == null) down = j;
+    }
+    if (up != null && down != null) {
+      after[i] = [up, down];
+      taken.addAll([i, up, down]);
+    }
+  }
+  if (after.isEmpty) return line;
+  final moved = {for (final v in after.values) ...v};
+  return [
+    for (var i = 0; i < n; i++)
+      if (!moved.contains(i)) ...[line[i], for (final d in after[i] ?? const <int>[]) line[d]]
+  ];
+}
+
 bool _straight(List<P> s) {
   if (s.length < 2) return false;
   var len = 0.0;
@@ -267,7 +303,8 @@ bool _cross(List<P> s, List<P> t) {
 /// line as ink pieces and operators. Operators are found by their shape
 /// (straight crossing strokes, a bar with dots...), the model only
 /// confirms a lone slash.
-List<Item> readLine(SymbolModel net, Strokes line, {double? refH}) {
+List<Item> readLine(SymbolModel net, Strokes line0, {double? refH}) {
+  final line = _gatherDivision(line0, refH);
   final n = line.length;
   final boxes = [for (final s in line) Box([s])];
   final ref = refH ?? math.max(_p80([for (final b in boxes) b.h]), 8.0);
@@ -289,15 +326,23 @@ List<Item> readLine(SymbolModel net, Strokes line, {double? refH}) {
 
   (String, double, int)? at(int i) {
     // ÷ : a bar and two dots, one above and one below it, in any order.
+    // Finger dots are often small blobs or short dashes, so a "dot" is any
+    // mark much smaller than both the writing height and the bar.
     if (i + 2 < n) {
-      final idx = [i, i + 1, i + 2];
-      final bars = idx.where(bar).toList();
-      final dots = idx.where(tiny).toList();
-      if (bars.length == 1 && dots.length == 2) {
-        final b = boxes[bars.first];
+      final idx = [i, i + 1, i + 2]..sort((a, b) => boxes[b].w.compareTo(boxes[a].w));
+      final bi = idx.first;
+      final dots = idx.sublist(1);
+      bool dot(int d) {
+        final o = boxes[d];
+        final sz = math.max(o.w, o.h);
+        return sz < 0.45 * ref && o.w < 0.6 * boxes[bi].w;
+      }
+      if (bar(bi) && dots.every(dot)) {
+        final b = boxes[bi];
         final ys = dots.map((d) => boxes[d].cy).toList()..sort();
         final inX = dots.every((d) => boxes[d].x1 > b.x0 - 0.2 * b.w && boxes[d].x0 < b.x1 + 0.2 * b.w);
-        if (inX && ys[0] < b.cy && ys[1] > b.cy) return ('÷', 1, 3);
+        final near = dots.every((d) => (boxes[d].cy - b.cy).abs() < 0.9 * ref);
+        if (inX && near && ys[0] < b.cy && ys[1] > b.cy) return ('÷', 1, 3);
       }
     }
     if (i + 1 < n && _straight(line[i]) && _straight(line[i + 1])) {
