@@ -31,9 +31,13 @@ class _TryScreenState extends State<TryScreen> {
   /// Continuous writing: after a pause the writing is read, added to the
   /// line above, and the pad clears for the next word in the same spot.
   bool _flow = true;
-  final _pieces = <String>[]; // pieces of the current line (flow mode)
-  List<List<P>>? _lastStrokes; // last committed piece, for ✓/✗
+
+  /// The current line (flow mode). Tap to move the cursor; new writing
+  /// is inserted at the cursor.
+  final _line = TextEditingController();
+  List<List<P>>? _lastStrokes; // last inserted piece, for ✓/✗
   MixedResult? _lastResult;
+  int _lastStart = 0, _lastEnd = 0; // where that piece sits in the line
   bool _busy = false, _again = false;
   String _fbMsg = '';
   final _padKey = GlobalKey();
@@ -116,19 +120,61 @@ class _TryScreenState extends State<TryScreen> {
 
   static final _mathChar = RegExp(r'[0-9০-৯+\-−×÷=/().%:]');
 
-  /// Joins a new piece to the line: numbers and operators run together,
-  /// words get a space.
-  String _joined() {
-    final b = StringBuffer();
-    for (final p in _pieces) {
-      if (b.isNotEmpty && p.isNotEmpty) {
-        final prev = b.toString();
-        final a = prev[prev.length - 1], c = p[0];
-        if (!(_mathChar.hasMatch(a) && _mathChar.hasMatch(c))) b.write(' ');
-      }
-      b.write(p);
+  /// Inserts text at the cursor: numbers and operators run together,
+  /// words get a space on each side.
+  void _insert(String t) {
+    final text = _line.text;
+    var at = _line.selection.isValid ? _line.selection.start : text.length;
+    var end = _line.selection.isValid ? _line.selection.end : text.length;
+    at = at.clamp(0, text.length);
+    end = end.clamp(at, text.length);
+    final before = text.substring(0, at), after = text.substring(end);
+    bool math2(String a, String c) =>
+        _mathChar.hasMatch(a) && _mathChar.hasMatch(c);
+    var piece = t;
+    if (before.isNotEmpty &&
+        !before.endsWith(' ') &&
+        !math2(before[before.length - 1], t[0])) {
+      piece = ' $piece';
     }
-    return b.toString();
+    if (after.isNotEmpty &&
+        !after.startsWith(' ') &&
+        !math2(t[t.length - 1], after[0])) {
+      piece = '$piece ';
+    }
+    var pos = at + piece.length;
+    final raw = before + piece + after;
+    // Re-decide × or x now that the neighbours are known.
+    final head = fixTimes(raw.substring(0, pos));
+    final fixed = fixTimes(raw);
+    pos = head.length.clamp(0, fixed.length);
+    _line.value = TextEditingValue(
+      text: fixed,
+      selection: TextSelection.collapsed(offset: pos),
+    );
+    _lastStart = at;
+    _lastEnd = pos;
+  }
+
+  void _backspace() {
+    final text = _line.text;
+    final sel = _line.selection;
+    var at = sel.isValid ? sel.start : text.length;
+    var end = sel.isValid ? sel.end : text.length;
+    if (at == end) {
+      if (at == 0) return;
+      // Remove one whole character (a Bengali letter with its signs may be
+      // several code units; remove by grapheme).
+      final chars = text.substring(0, at).characters;
+      at = at - chars.last.length;
+    }
+    setState(() {
+      _line.value = TextEditingValue(
+        text: text.substring(0, at) + text.substring(end),
+        selection: TextSelection.collapsed(offset: at),
+      );
+      _lastStrokes = null;
+    });
   }
 
   List<List<P>> _strokes() => [
@@ -163,19 +209,11 @@ class _TryScreenState extends State<TryScreen> {
       if (_flow && r != null && r.text.trim().isNotEmpty) {
         // Move the read piece up and clear only the strokes we read, so
         // anything started meanwhile stays on the pad.
-        final t = r.text.trim();
-        if (t.contains('\n')) {
-          final parts = t.split('\n');
-          _pieces.add(parts.first);
-          for (final l in parts.skip(1)) {
-            _lines.add(_joined());
-            _pieces
-              ..clear()
-              ..add(l);
-          }
-        } else {
-          _pieces.add(t);
-        }
+        // Lines written one under another in one go are kept on one
+        // line here; the new-line button is what starts a new line.
+        final t =
+            r.text.trim().split('\n').where((l) => l.isNotEmpty).join(' ');
+        _insert(t);
         _lastStrokes = strokes;
         _lastResult = r;
         _ink.removeFirst(k);
@@ -229,8 +267,16 @@ class _TryScreenState extends State<TryScreen> {
     if (err == null) {
       if (usePiece) {
         // Put the corrected text in place of the last piece.
-        if (!ok && _pieces.isNotEmpty) {
-          setState(() => _pieces[_pieces.length - 1] = want);
+        final text = _line.text;
+        if (!ok && _lastEnd <= text.length && _lastStart < _lastEnd) {
+          setState(() {
+            _line.text = text.substring(0, _lastStart) +
+                text.substring(_lastStart, _lastEnd).replaceFirst(
+                    (result?.text ?? '').trim().split('\n').join(' '), want) +
+                text.substring(_lastEnd);
+            _line.selection =
+                TextSelection.collapsed(offset: _line.text.length);
+          });
         }
         _lastStrokes = null;
       } else if (!_flow) {
@@ -241,8 +287,8 @@ class _TryScreenState extends State<TryScreen> {
 
   void _commit() {
     if (_flow) {
-      if (_pieces.isNotEmpty) _lines.add(_joined());
-      _pieces.clear();
+      if (_line.text.trim().isNotEmpty) _lines.add(_line.text.trim());
+      _line.clear();
       _lastStrokes = null;
     } else {
       final t = _result?.text ?? '';
@@ -251,17 +297,6 @@ class _TryScreenState extends State<TryScreen> {
     _ink.clear();
     _seen = _ink.strokeEnds;
     setState(() => _result = null);
-  }
-
-  void _undo() {
-    if (_flow && _ink.isEmpty && _pieces.isNotEmpty) {
-      setState(() {
-        _pieces.removeLast();
-        _lastStrokes = null;
-      });
-    } else {
-      _ink.undo();
-    }
   }
 
   @override
@@ -308,12 +343,22 @@ class _TryScreenState extends State<TryScreen> {
                         color: Colors.teal.withValues(alpha: 0.08),
                         borderRadius: BorderRadius.circular(12),
                       ),
-                      child: Text(
-                          _flow
-                              ? (_pieces.isNotEmpty ? _joined() : '—')
-                              : (r?.text.isNotEmpty == true ? r!.text : '—'),
-                          style: const TextStyle(
-                              fontSize: 28, fontWeight: FontWeight.w600)),
+                      child: _flow
+                          ? TextField(
+                              controller: _line,
+                              readOnly: true,
+                              showCursor: true,
+                              maxLines: null,
+                              decoration: const InputDecoration(
+                                  border: InputBorder.none,
+                                  isCollapsed: true,
+                                  hintText: 'লিখুন, থামলে এখানে উঠবে'),
+                              style: const TextStyle(
+                                  fontSize: 26, fontWeight: FontWeight.w600),
+                            )
+                          : Text(r?.text.isNotEmpty == true ? r!.text : '—',
+                              style: const TextStyle(
+                                  fontSize: 28, fontWeight: FontWeight.w600)),
                     ),
                     if (r != null)
                       Padding(
@@ -357,7 +402,7 @@ class _TryScreenState extends State<TryScreen> {
                           value: _flow,
                           onChanged: (v) => setState(() {
                             _flow = v;
-                            _pieces.clear();
+                            _line.clear();
                             _lastStrokes = null;
                           }),
                         ),
@@ -387,33 +432,40 @@ class _TryScreenState extends State<TryScreen> {
             Padding(
               padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
               child: Row(children: [
-                OutlinedButton(
-                    onPressed: _undo, child: const Text('এক দাগ মুছুন')),
-                const SizedBox(width: 8),
-                OutlinedButton(
+                IconButton(
+                    tooltip: 'শেষ দাগ মুছুন',
+                    onPressed: () => _ink.undo(),
+                    icon: const Icon(Icons.undo)),
+                IconButton(
+                    tooltip: 'সব মুছুন',
                     onPressed: () {
                       _ink.clear();
                       _seen = _ink.strokeEnds;
                       setState(() {
                         _result = null;
-                        _pieces.clear();
+                        _line.clear();
                         _lastStrokes = null;
                       });
                     },
-                    child: const Text('মুছুন')),
+                    icon: const Icon(Icons.delete_outline)),
+                IconButton(
+                    tooltip: 'কার্সরের আগের অক্ষর মুছুন',
+                    onPressed: _flow ? _backspace : null,
+                    icon: const Icon(Icons.backspace_outlined)),
                 const Spacer(),
                 IconButton.filledTonal(
                     tooltip: 'ঠিক হয়েছে, পাঠান',
                     onPressed: () => _send(true),
                     icon: const Icon(Icons.check)),
-                const SizedBox(width: 6),
                 IconButton.filledTonal(
                     tooltip: 'ভুল, সঠিকটা লিখে পাঠান',
                     onPressed: () => _send(false),
                     icon: const Icon(Icons.close)),
-                const SizedBox(width: 6),
-                FilledButton(
-                    onPressed: _commit, child: const Text('পরের লাইন')),
+                const SizedBox(width: 4),
+                FilledButton.icon(
+                    onPressed: _commit,
+                    icon: const Icon(Icons.keyboard_return),
+                    label: const Text('নতুন লাইন')),
               ]),
             ),
           ],

@@ -25,7 +25,7 @@ void main() {
               ? '[${it.op} ${(it.prob * 100).round()}]'
               : it.num != null
                   ? 'frac(${it.num!.length}/${it.den!.length})'
-                  : 'ink(${it.ink!.length})').join(' ')
+                  : it.script != 0 ? '${it.script > 0 ? 'sup' : 'sub'}(${it.ink!.length})' : 'ink(${it.ink!.length})').join(' ')
       ].join(' | ');
       print('${c['id']} want ${c['want']}  ->  $desc');
     }

@@ -110,13 +110,63 @@ class MixedRecognizer {
             t = '';
           }
           if (t.isEmpty) t = '?';
+          if (it.script != 0) {
+            t = toScript(t.replaceAll(' ', ''), it.script > 0);
+          }
           buf.write(t);
           chunks.add(Chunk(t, false));
         }
       }
-      lines.add(buf.toString());
+      lines.add(fixTimes(buf.toString()));
     }
     return MixedResult(lines.join('\n'), r.angle, chunks, r.ms,
         sw.elapsedMilliseconds, r.engine);
   }
+}
+
+/// Multiplication or the letter x, decided by position (the user's rule):
+/// between two numbers it is ×; with a dot right before or after it, it
+/// is the letter x (the dot being a multiplication dot, as in ২·x).
+String fixTimes(String line) {
+  const d = r'[0-9০-৯)]', e = r'[0-9০-৯(]';
+  var out = line;
+  // Dot beside the mark: certainly the letter x.
+  out = out.replaceAllMapped(RegExp(r'[.·]\s*[x×]'), (m) => '·x');
+  out = out.replaceAllMapped(RegExp(r'[x×]\s*[.·](?![0-9০-৯]*[.·])'), (m) => 'x·');
+  // Between numbers: multiplication (repeat for chains like ২x৩x৪).
+  final between = RegExp('($d)\\s*[x×]\\s*(?=$e)');
+  String prev;
+  do {
+    prev = out;
+    out = out.replaceAllMapped(between, (m) => '${m[1]}×');
+  } while (out != prev);
+  return out;
+}
+
+const _sup = {
+  '0': '⁰', '1': '¹', '2': '²', '3': '³', '4': '⁴', '5': '⁵', '6': '⁶',
+  '7': '⁷', '8': '⁸', '9': '⁹', '+': '⁺', '-': '⁻', '−': '⁻', '=': '⁼',
+  '(': '⁽', ')': '⁾', 'n': 'ⁿ', 'x': 'ˣ', 'i': 'ⁱ',
+};
+const _sub = {
+  '0': '₀', '1': '₁', '2': '₂', '3': '₃', '4': '₄', '5': '₅', '6': '₆',
+  '7': '₇', '8': '₈', '9': '₉', '+': '₊', '-': '₋', '−': '₋', '=': '₌',
+  '(': '₍', ')': '₎', 'n': 'ₙ', 'x': 'ₓ', 'a': 'ₐ', 'e': 'ₑ', 'o': 'ₒ',
+};
+
+/// Writes a power or subscript with Unicode raised/lowered characters.
+/// Bengali digits become the matching raised/lowered digit (২ → ²), since
+/// Unicode has no raised Bengali digits. Anything else falls back to
+/// ^(...) or _(...).
+String toScript(String t, bool up) {
+  final map = up ? _sup : _sub;
+  final b = StringBuffer();
+  for (final r in t.runes) {
+    var c = String.fromCharCode(r);
+    if (r >= 0x09E6 && r <= 0x09EF) c = String.fromCharCode(0x30 + r - 0x09E6);
+    final m = map[c];
+    if (m == null) return up ? '^($t)' : '_($t)';
+    b.write(m);
+  }
+  return b.toString();
 }

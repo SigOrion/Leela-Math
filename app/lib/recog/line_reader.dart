@@ -19,7 +19,10 @@ class Item {
   final String? op;
   final double prob;
   final Strokes? num, den;
-  const Item.ink(Strokes this.ink)
+
+  /// For ink: 0 on the line, 1 raised (power), -1 lowered (subscript).
+  final int script;
+  const Item.ink(Strokes this.ink, {this.script = 0})
       : op = null,
         prob = 0,
         num = null,
@@ -27,11 +30,13 @@ class Item {
   const Item.op(String this.op, this.prob)
       : ink = null,
         num = null,
-        den = null;
+        den = null,
+        script = 0;
   const Item.frac(Strokes this.num, Strokes this.den)
       : ink = null,
         op = null,
-        prob = 1;
+        prob = 1,
+        script = 0;
 }
 
 class Box {
@@ -50,6 +55,7 @@ class Box {
   double get w => x1 - x0;
   double get h => y1 - y0;
   double get cy => (y0 + y1) / 2;
+  double get cx => (x0 + x1) / 2;
 }
 
 double _p80(List<double> a) {
@@ -246,7 +252,78 @@ List<List<Item>> readPad(SymbolModel net, Strokes strokes) {
       }
     }
     flush();
-    out.add(items);
+    out.add(_splitScripts(items, lineRef));
+  }
+  return out;
+}
+
+/// Finds powers and subscripts inside ink pieces: a small group written
+/// right after its base, raised above or dropped below the line's middle
+/// (x², ৫³, M₁). Marks that sit over or under a letter (ু, ঁ) overlap it
+/// and are left alone.
+List<Item> _splitScripts(List<Item> items, double ref) {
+  final full = <double>[];
+  for (final it in items) {
+    for (final s in it.ink ?? const <List<P>>[]) {
+      final b = Box([s]);
+      if (b.h >= 0.5 * ref) full.add(b.cy);
+    }
+  }
+  if (full.isEmpty) return items;
+  full.sort();
+  final mid = full[full.length ~/ 2];
+  final out = <Item>[];
+  for (final it in items) {
+    final ink = it.ink;
+    if (ink == null || ink.length < 2) {
+      out.add(it);
+      continue;
+    }
+    final boxes = [for (final s in ink) Box([s])];
+    int kind(int i) {
+      final b = boxes[i];
+      if (b.h >= 0.7 * ref || b.w >= 1.2 * ref) return 0;
+      if (b.cy < mid - 0.35 * ref && b.y1 < mid + 0.1 * ref) return 1;
+      if (b.cy > mid + 0.35 * ref && b.y0 > mid - 0.1 * ref) return -1;
+      return 0;
+    }
+    final k = [for (var i = 0; i < ink.length; i++) kind(i)];
+    // A script must not overlap a base stroke and must have one to its
+    // left, close by.
+    for (var i = 0; i < ink.length; i++) {
+      if (k[i] == 0) continue;
+      final b = boxes[i];
+      var hasBase = false, overlaps = false;
+      for (var j = 0; j < ink.length; j++) {
+        if (k[j] != 0) continue;
+        final o = boxes[j];
+        final ov = math.min(o.x1, b.x1) - math.max(o.x0, b.x0);
+        if (ov > 0.25 * math.max(b.w, 1)) overlaps = true;
+        if (o.x1 <= b.x0 + 0.25 * b.w && b.x0 - o.x1 < 0.8 * ref) hasBase = true;
+      }
+      if (overlaps || !hasBase) k[i] = 0;
+    }
+    if (k.every((v) => v == 0)) {
+      out.add(it);
+      continue;
+    }
+    // Cut the piece left to right into runs of the same kind.
+    final order = List.generate(ink.length, (i) => i)
+      ..sort((a, b) => boxes[a].cx.compareTo(boxes[b].cx));
+    var run = <int>[];
+    var cur = k[order.first];
+    // Within a run keep the writing order, which ML Kit relies on.
+    Item mk(List<int> r, int kd) =>
+        Item.ink([for (final i in (r..sort())) ink[i]], script: kd);
+    for (final i in order) {
+      if (k[i] != cur && run.isNotEmpty) {
+        out.add(mk(run, cur));
+        run = <int>[];
+      }
+      cur = k[i];
+      run.add(i);
+    }
+    if (run.isNotEmpty) out.add(mk(run, cur));
   }
   return out;
 }
@@ -418,7 +495,7 @@ List<Item> readLine(SymbolModel net, Strokes line0, {double? refH}) {
       final d = _deg(line[i]);
       final crossesNext = i + 1 < n && _cross(line[i], line[i + 1]);
       final crossesPrev = i > 0 && _cross(line[i], line[i - 1]);
-      if (d > 100 && d < 160 && !crossesNext && !crossesPrev) {
+      if (d > 100 && d < 160 && !crossesNext && !crossesPrev && alone(i, const [])) {
         final r = rasterize([line[i]]);
         final p = net.predict(r.img, r.aspect);
         final k = net.labels.indexOf('slash');
