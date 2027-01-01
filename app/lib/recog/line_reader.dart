@@ -310,7 +310,6 @@ List<Item> readLine(SymbolModel net, Strokes line0, {double? refH}) {
   final ref = refH ?? math.max(_p80([for (final b in boxes) b.h]), 8.0);
   final band = Box(line);
   final topCut = band.y0 + 0.25 * band.h, botCut = band.y1 - 0.1 * band.h;
-  bool tiny(int i) => math.max(boxes[i].w, boxes[i].h) < 0.25 * ref;
   bool bar(int i) =>
       _straight(line[i]) && boxes[i].w > 0.3 * ref && boxes[i].h < 0.3 * boxes[i].w;
   bool alone(int i, Iterable<int> skip) {
