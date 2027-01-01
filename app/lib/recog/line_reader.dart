@@ -678,14 +678,33 @@ double? writingAngle(Strokes strokes, {double? hint}) {
       // numbers does not: the numbers stick out past its ends.
       final d = dirOf(s), ux = math.cos(d), uy = math.sin(d);
       var pmin = double.infinity, pmax = -double.infinity;
+      var rmin = double.infinity, rmax = -double.infinity;
       for (final o in strokes) {
         for (final p in o) {
           final q = p.x * ux + p.y * uy;
           pmin = math.min(pmin, q);
           pmax = math.max(pmax, q);
+          final r = -p.x * uy + p.y * ux;
+          rmin = math.min(rmin, r);
+          rmax = math.max(rmax, r);
         }
       }
-      if (len < 0.8 * (pmax - pmin) && !_stacked(s, strokes)) continue;
+      final stacked = _stacked(s, strokes);
+      if (len < 0.8 * (pmax - pmin) && !stacked) continue;
+      // A steep stroke in a short piece is ambiguous: the stem of ল or ক
+      // spans a letter top to bottom just as a headline spans it side to
+      // side. Only turn the writing far when the piece is clearly long
+      // along the stroke (a whole word under its headline), it is a
+      // fraction, or = (two parallel bars), or earlier pieces agree.
+      final steep = diff(d, 0) > 35 * math.pi / 180;
+      final agrees = hint != null && diff(-d, hint) < 25 * math.pi / 180;
+      if (steep &&
+          !stacked &&
+          !parallelTwin &&
+          !agrees &&
+          (pmax - pmin) < 1.6 * (rmax - rmin)) {
+        continue;
+      }
       if (len > best) {
         best = len;
         ang = dirOf(s);

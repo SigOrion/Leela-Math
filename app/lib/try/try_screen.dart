@@ -135,7 +135,7 @@ class _TryScreenState extends State<TryScreen> {
         ? 700
         : _maybeUnfinished()
             ? 1800
-            : 900;
+            : 1200;
     _timer = Timer(Duration(milliseconds: wait), _run);
   }
 

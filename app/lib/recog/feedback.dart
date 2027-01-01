@@ -8,14 +8,13 @@ import 'symbol_net.dart';
 /// Sends one written line with what the writer meant to the Leela Math
 /// Supabase project (insert-only table math_line_feedback).
 class FeedbackSender {
-  static const _url =
-      'https://jznyhlohnlgyjmfkvplc.supabase.co/rest/v1/math_line_feedback';
+  static const _base = 'https://jznyhlohnlgyjmfkvplc.supabase.co/rest/v1/';
   static const _key = 'sb_publishable_fI8EyC9vwVULzw9uk9bXuQ_AuIoqO7A';
-  static const appVersion = '0.11';
+  static const appVersion = '0.12';
 
   /// A free report: the writer's own explanation or suggestion, with the
-  /// screen image, the ink on the pad and what the app read so far. Kept
-  /// in the same table (extra details in the chunks field).
+  /// screen image, the ink on the pad and what the app read so far
+  /// (insert-only table math_reports).
   static Future<String?> report({
     required String note,
     required Strokes strokes,
@@ -27,23 +26,20 @@ class FeedbackSender {
     int build = 0,
   }) =>
       _post({
-        'ok': false,
-        'want': note,
-        'got': [...lines, if (current.isNotEmpty) current].join('\n'),
+        'note': note,
+        'question': question,
+        'lines': [...lines, if (current.isNotEmpty) current],
         'strokes': _strokesJson(strokes),
-        'chunks': {
-          'report': true,
-          'note': note,
-          'question': question,
-          'lines': lines,
+        'details': {
           'current': current,
           'last_read': result?.text,
-          'build': build,
-          if (screenPngB64 != null) 'screen_png': screenPngB64,
+          'angle': result?.angle,
+          'parts': [for (final c in result?.chunks ?? <Chunk>[]) c.toJson()],
         },
-        'device': 'android',
+        if (screenPngB64 != null) 'screen_png': screenPngB64,
         'app_version': appVersion,
-      });
+        'build': build,
+      }, table: 'math_reports');
 
   static List _strokesJson(Strokes strokes) => [
         for (final s in strokes)
@@ -81,10 +77,11 @@ class FeedbackSender {
     return _post(body);
   }
 
-  static Future<String?> _post(Map<String, Object?> body) async {
+  static Future<String?> _post(Map<String, Object?> body,
+      {String table = 'math_line_feedback'}) async {
     try {
       final r = await http
-          .post(Uri.parse(_url),
+          .post(Uri.parse('$_base$table'),
               headers: {
                 'apikey': _key,
                 'Content-Type': 'application/json',
