@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import 'ink_models.dart';
@@ -10,11 +12,33 @@ class InkController extends ChangeNotifier {
   List<InkStroke> get strokes => List.unmodifiable(_strokes);
   bool get isEmpty => _strokes.isEmpty;
 
+  /// True while a finger is on the pad.
+  bool penDown = false;
+
+  /// Counts finished strokes, so listeners can react to a lift.
+  int strokeEnds = 0;
+
+  void _end() {
+    if (!penDown) return;
+    penDown = false;
+    strokeEnds++;
+    notifyListeners();
+  }
+
+  /// Removes the first [k] strokes (already recognised), keeping any
+  /// written since.
+  void removeFirst(int k) {
+    if (k <= 0) return;
+    _strokes.removeRange(0, math.min(k, _strokes.length));
+    notifyListeners();
+  }
+
   void _begin(Offset p) {
     if (!_clock.isRunning) _clock.start();
     final stroke = InkStroke()
       ..points.add(InkPoint(p.dx, p.dy, _clock.elapsedMilliseconds));
     _strokes.add(stroke);
+    penDown = true;
     notifyListeners();
   }
 
@@ -85,10 +109,14 @@ class _InkCanvasState extends State<InkCanvas> {
         widget.controller._extend(e.localPosition);
       },
       onPointerUp: (e) {
-        if (e.pointer == _activePointer) _activePointer = null;
+        if (e.pointer != _activePointer) return;
+        _activePointer = null;
+        widget.controller._end();
       },
       onPointerCancel: (e) {
-        if (e.pointer == _activePointer) _activePointer = null;
+        if (e.pointer != _activePointer) return;
+        _activePointer = null;
+        widget.controller._end();
       },
       child: AnimatedBuilder(
         animation: widget.controller,

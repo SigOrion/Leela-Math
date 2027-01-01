@@ -32,7 +32,8 @@ class SampleStore {
       // Anonymous id so samples from one writer can be kept together when
       // splitting train/test, without storing who the writer is.
       final r = Random.secure();
-      writerId = List.generate(8, (_) => r.nextInt(16).toRadixString(16)).join();
+      writerId =
+          List.generate(8, (_) => r.nextInt(16).toRadixString(16)).join();
       await idFile.writeAsString(writerId);
     }
   }

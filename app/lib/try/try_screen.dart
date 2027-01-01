@@ -27,6 +27,13 @@ class _TryScreenState extends State<TryScreen> {
   final _lines = <String>[];
   Timer? _timer;
   int _seen = 0;
+
+  /// Continuous writing: after a pause the writing is read, added to the
+  /// line above, and the pad clears for the next word in the same spot.
+  bool _flow = true;
+  final _pieces = <String>[]; // pieces of the current line (flow mode)
+  List<List<P>>? _lastStrokes; // last committed piece, for ✓/✗
+  MixedResult? _lastResult;
   bool _busy = false, _again = false;
   String _fbMsg = '';
   final _padKey = GlobalKey();
@@ -72,12 +79,56 @@ class _TryScreenState extends State<TryScreen> {
   }
 
   void _onInk() {
-    // Recognise after a short pause once a stroke is finished.
-    final n = _ink.strokes.length;
+    // Recognise after a short pause once the finger is lifted.
+    if (_ink.penDown) {
+      _timer?.cancel();
+      return;
+    }
+    final n = _ink.strokeEnds;
     if (n == _seen) return;
     _seen = n;
     _timer?.cancel();
-    _timer = Timer(const Duration(milliseconds: 700), _run);
+    final wait = !_flow
+        ? 700
+        : _maybeUnfinished()
+            ? 1800
+            : 900;
+    _timer = Timer(Duration(milliseconds: wait), _run);
+  }
+
+  /// A flat bar as the last stroke may be the start of ÷ (dots to come),
+  /// a fraction (denominator to come) or "=": give the writer more time.
+  bool _maybeUnfinished() {
+    final ss = _ink.strokes;
+    if (ss.isEmpty || ss.last.points.length < 2) return false;
+    final pts = ss.last.points;
+    double x0 = double.infinity, x1 = -double.infinity;
+    double y0 = double.infinity, y1 = -double.infinity;
+    for (final p in pts) {
+      x0 = math.min(x0, p.x);
+      x1 = math.max(x1, p.x);
+      y0 = math.min(y0, p.y);
+      y1 = math.max(y1, p.y);
+    }
+    final w = x1 - x0, h = y1 - y0;
+    return w > 20 && h < 0.3 * w;
+  }
+
+  static final _mathChar = RegExp(r'[0-9০-৯+\-−×÷=/().%:]');
+
+  /// Joins a new piece to the line: numbers and operators run together,
+  /// words get a space.
+  String _joined() {
+    final b = StringBuffer();
+    for (final p in _pieces) {
+      if (b.isNotEmpty && p.isNotEmpty) {
+        final prev = b.toString();
+        final a = prev[prev.length - 1], c = p[0];
+        if (!(_mathChar.hasMatch(a) && _mathChar.hasMatch(c))) b.write(' ');
+      }
+      b.write(p);
+    }
+    return b.toString();
   }
 
   List<List<P>> _strokes() => [
@@ -95,6 +146,7 @@ class _TryScreenState extends State<TryScreen> {
     }
     _busy = true;
     final strokes = _strokes();
+    final k = strokes.length;
     MixedResult? r;
     if (strokes.any((s) => s.isNotEmpty)) {
       try {
@@ -105,8 +157,29 @@ class _TryScreenState extends State<TryScreen> {
     if (!mounted) return;
     setState(() {
       _result = r;
-      if (r != null)
+      if (r != null) {
         _status = 'অঙ্ক ${r.mathMs} ms (${r.engine}) · শব্দ ${r.wordMs} ms';
+      }
+      if (_flow && r != null && r.text.trim().isNotEmpty) {
+        // Move the read piece up and clear only the strokes we read, so
+        // anything started meanwhile stays on the pad.
+        final t = r.text.trim();
+        if (t.contains('\n')) {
+          final parts = t.split('\n');
+          _pieces.add(parts.first);
+          for (final l in parts.skip(1)) {
+            _lines.add(_joined());
+            _pieces
+              ..clear()
+              ..add(l);
+          }
+        } else {
+          _pieces.add(t);
+        }
+        _lastStrokes = strokes;
+        _lastResult = r;
+        _ink.removeFirst(k);
+      }
     });
     if (_again) {
       _again = false;
@@ -115,9 +188,12 @@ class _TryScreenState extends State<TryScreen> {
   }
 
   Future<void> _send(bool ok) async {
-    final strokes = _strokes();
+    final padStrokes = _strokes();
+    final usePiece = padStrokes.isEmpty && _lastStrokes != null;
+    final strokes = usePiece ? _lastStrokes! : padStrokes;
+    final result = usePiece ? _lastResult : _result;
     if (strokes.isEmpty) return;
-    var want = _result?.text ?? '';
+    var want = result?.text ?? '';
     if (!ok) {
       final ctl = TextEditingController(text: want);
       final typed = await showDialog<String>(
@@ -144,21 +220,48 @@ class _TryScreenState extends State<TryScreen> {
         ok: ok,
         want: want,
         strokes: strokes,
-        result: _result,
+        result: result,
         padW: size?.width ?? 0,
         padH: size?.height ?? 0);
     if (!mounted) return;
     setState(() =>
         _fbMsg = err == null ? 'জমা হয়েছে, ধন্যবাদ।' : 'জমা হয়নি: $err');
-    if (err == null) _commit();
+    if (err == null) {
+      if (usePiece) {
+        // Put the corrected text in place of the last piece.
+        if (!ok && _pieces.isNotEmpty) {
+          setState(() => _pieces[_pieces.length - 1] = want);
+        }
+        _lastStrokes = null;
+      } else if (!_flow) {
+        _commit();
+      }
+    }
   }
 
   void _commit() {
-    final t = _result?.text ?? '';
-    if (t.isNotEmpty) _lines.add(t);
+    if (_flow) {
+      if (_pieces.isNotEmpty) _lines.add(_joined());
+      _pieces.clear();
+      _lastStrokes = null;
+    } else {
+      final t = _result?.text ?? '';
+      if (t.isNotEmpty) _lines.add(t);
+    }
     _ink.clear();
-    _seen = 0;
+    _seen = _ink.strokeEnds;
     setState(() => _result = null);
+  }
+
+  void _undo() {
+    if (_flow && _ink.isEmpty && _pieces.isNotEmpty) {
+      setState(() {
+        _pieces.removeLast();
+        _lastStrokes = null;
+      });
+    } else {
+      _ink.undo();
+    }
   }
 
   @override
@@ -205,7 +308,10 @@ class _TryScreenState extends State<TryScreen> {
                         color: Colors.teal.withValues(alpha: 0.08),
                         borderRadius: BorderRadius.circular(12),
                       ),
-                      child: Text(r?.text.isNotEmpty == true ? r!.text : '—',
+                      child: Text(
+                          _flow
+                              ? (_pieces.isNotEmpty ? _joined() : '—')
+                              : (r?.text.isNotEmpty == true ? r!.text : '—'),
                           style: const TextStyle(
                               fontSize: 28, fontWeight: FontWeight.w600)),
                     ),
@@ -246,6 +352,15 @@ class _TryScreenState extends State<TryScreen> {
                           Text(_fbMsg,
                               style: const TextStyle(
                                   fontSize: 12, color: Colors.teal)),
+                        const Text('একটানা', style: TextStyle(fontSize: 12)),
+                        Switch(
+                          value: _flow,
+                          onChanged: (v) => setState(() {
+                            _flow = v;
+                            _pieces.clear();
+                            _lastStrokes = null;
+                          }),
+                        ),
                         if (!_wordsReady && !_downloading && _rec != null)
                           TextButton(
                               onPressed: _download,
@@ -273,13 +388,17 @@ class _TryScreenState extends State<TryScreen> {
               padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
               child: Row(children: [
                 OutlinedButton(
-                    onPressed: _ink.undo, child: const Text('এক দাগ মুছুন')),
+                    onPressed: _undo, child: const Text('এক দাগ মুছুন')),
                 const SizedBox(width: 8),
                 OutlinedButton(
                     onPressed: () {
                       _ink.clear();
-                      _seen = 0;
-                      setState(() => _result = null);
+                      _seen = _ink.strokeEnds;
+                      setState(() {
+                        _result = null;
+                        _pieces.clear();
+                        _lastStrokes = null;
+                      });
                     },
                     child: const Text('মুছুন')),
                 const Spacer(),

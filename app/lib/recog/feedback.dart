@@ -8,9 +8,10 @@ import 'symbol_net.dart';
 /// Sends one written line with what the writer meant to the Leela Math
 /// Supabase project (insert-only table math_line_feedback).
 class FeedbackSender {
-  static const _url = 'https://jznyhlohnlgyjmfkvplc.supabase.co/rest/v1/math_line_feedback';
+  static const _url =
+      'https://jznyhlohnlgyjmfkvplc.supabase.co/rest/v1/math_line_feedback';
   static const _key = 'sb_publishable_fI8EyC9vwVULzw9uk9bXuQ_AuIoqO7A';
-  static const appVersion = '0.6';
+  static const appVersion = '0.7';
 
   /// Returns null on success, or a short error.
   static Future<String?> send({
@@ -26,7 +27,10 @@ class FeedbackSender {
       'want': want,
       'got': result?.text ?? '',
       'strokes': [
-        for (final s in strokes) [for (final p in s) [p.x.round(), p.y.round(), p.t]]
+        for (final s in strokes)
+          [
+            for (final p in s) [p.x.round(), p.y.round(), p.t]
+          ]
       ],
       'chunks': {
         'parts': [for (final c in result?.chunks ?? <Chunk>[]) c.toJson()],

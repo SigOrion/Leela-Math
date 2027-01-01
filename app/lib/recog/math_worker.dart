@@ -16,7 +16,8 @@ class TfliteNet implements SymbolModel {
   final Uint8List _aspect = Uint8List(4);
 
   TfliteNet(Uint8List model, this.labels)
-      : _it = Interpreter.fromBuffer(model, options: InterpreterOptions()..threads = 2) {
+      : _it = Interpreter.fromBuffer(model,
+            options: InterpreterOptions()..threads = 2) {
     _it.allocateTensors();
   }
 
@@ -41,11 +42,17 @@ class ReadResult {
 }
 
 List<List<List<double>>> _pack(Strokes s) => [
-      for (final st in s) [for (final p in st) [p.x, p.y, p.t.toDouble()]]
+      for (final st in s)
+        [
+          for (final p in st) [p.x, p.y, p.t.toDouble()]
+        ]
     ];
 Strokes _unpack(List s) => [
       for (final st in s)
-        [for (final p in st) P(p[0] as double, p[1] as double, (p[2] as double).toInt())]
+        [
+          for (final p in st)
+            P(p[0] as double, p[1] as double, (p[2] as double).toInt())
+        ]
     ];
 
 ReadResult _read(SymbolModel net, String engine, Strokes strokes) {
@@ -76,7 +83,8 @@ class MathWorker {
             for (final it in line as List)
               switch (it[0]) {
                 'op' => Item.op(it[1] as String, it[2] as double),
-                'frac' => Item.frac(_unpack(it[1] as List), _unpack(it[2] as List)),
+                'frac' =>
+                  Item.frac(_unpack(it[1] as List), _unpack(it[2] as List)),
                 _ => Item.ink(_unpack(it[1] as List)),
               }
           ]
@@ -87,7 +95,8 @@ class MathWorker {
   }
 
   static Future<MathWorker> start() async {
-    final tfl = (await rootBundle.load('assets/symbols.tflite')).buffer.asUint8List();
+    final tfl =
+        (await rootBundle.load('assets/symbols.tflite')).buffer.asUint8List();
     final json = await rootBundle.loadString('assets/symbol_model.json');
     final recv = ReceivePort();
     final hello = Completer<List>();
@@ -99,7 +108,11 @@ class MathWorker {
         w?._onMessage(m);
       }
     });
-    await Isolate.spawn(_main, [recv.sendPort, TransferableTypedData.fromList([tfl]), json]);
+    await Isolate.spawn(_main, [
+      recv.sendPort,
+      TransferableTypedData.fromList([tfl]),
+      json
+    ]);
     final h = await hello.future;
     return w = MathWorker._(h[0] as SendPort, h[1] as String);
   }

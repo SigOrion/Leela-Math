@@ -14,21 +14,79 @@ class P {
 typedef Strokes = List<List<P>>;
 
 const glyphs = <String, String>{
-  'bn_0': '০', 'bn_1': '১', 'bn_2': '২', 'bn_3': '৩', 'bn_4': '৪',
-  'bn_5': '৫', 'bn_6': '৬', 'bn_7': '৭', 'bn_8': '৮', 'bn_9': '৯',
-  'en_0': '0', 'en_1': '1', 'en_2': '2', 'en_3': '3', 'en_4': '4',
-  'en_5': '5', 'en_6': '6', 'en_7': '7', 'en_8': '8', 'en_9': '9',
-  'plus': '+', 'minus': '−', 'times': '×', 'div': '÷', 'eq': '=',
-  'lt': '<', 'gt': '>', 'percent': '%', 'colon': ':', 'slash': '/',
-  'lparen': '(', 'rparen': ')', 'sqrt': '√', 'var_x': 'x', 'var_y': 'y',
-  'pi': 'π', 'neq': '≠', 'le': '≤', 'ge': '≥', 'pm': '±',
-  'therefore': '∴', 'because': '∵', 'deg': '°', 'angle': '∠',
-  'triangle': '△', 'theta': 'θ', 'cap_a': 'A', 'cap_b': 'B', 'cap_c': 'C',
-  'cap_d': 'D', 'lbrack': '[', 'rbrack': ']', 'lbrace': '{', 'rbrace': '}',
-  'comma': ',', 'taka': '৳', 'var_a': 'a', 'var_b': 'b', 'var_c': 'c',
-  'var_n': 'n', 'var_r': 'r', 'var_t': 't', 'var_z': 'z', 'dot': '.',
-  'bang': '!', 'cup': '∪', 'cap': '∩', 'arrow': '→', 'cap_p': 'P',
-  'cap_s': 'S', 'var_d': 'd', 'var_h': 'h', 'var_m': 'm',
+  'bn_0': '০',
+  'bn_1': '১',
+  'bn_2': '২',
+  'bn_3': '৩',
+  'bn_4': '৪',
+  'bn_5': '৫',
+  'bn_6': '৬',
+  'bn_7': '৭',
+  'bn_8': '৮',
+  'bn_9': '৯',
+  'en_0': '0',
+  'en_1': '1',
+  'en_2': '2',
+  'en_3': '3',
+  'en_4': '4',
+  'en_5': '5',
+  'en_6': '6',
+  'en_7': '7',
+  'en_8': '8',
+  'en_9': '9',
+  'plus': '+',
+  'minus': '−',
+  'times': '×',
+  'div': '÷',
+  'eq': '=',
+  'lt': '<',
+  'gt': '>',
+  'percent': '%',
+  'colon': ':',
+  'slash': '/',
+  'lparen': '(',
+  'rparen': ')',
+  'sqrt': '√',
+  'var_x': 'x',
+  'var_y': 'y',
+  'pi': 'π',
+  'neq': '≠',
+  'le': '≤',
+  'ge': '≥',
+  'pm': '±',
+  'therefore': '∴',
+  'because': '∵',
+  'deg': '°',
+  'angle': '∠',
+  'triangle': '△',
+  'theta': 'θ',
+  'cap_a': 'A',
+  'cap_b': 'B',
+  'cap_c': 'C',
+  'cap_d': 'D',
+  'lbrack': '[',
+  'rbrack': ']',
+  'lbrace': '{',
+  'rbrace': '}',
+  'comma': ',',
+  'taka': '৳',
+  'var_a': 'a',
+  'var_b': 'b',
+  'var_c': 'c',
+  'var_n': 'n',
+  'var_r': 'r',
+  'var_t': 't',
+  'var_z': 'z',
+  'dot': '.',
+  'bang': '!',
+  'cup': '∪',
+  'cap': '∩',
+  'arrow': '→',
+  'cap_p': 'P',
+  'cap_s': 'S',
+  'var_d': 'd',
+  'var_h': 'h',
+  'var_m': 'm',
 };
 
 class NetLayer {
@@ -74,8 +132,8 @@ class SymbolNet implements SymbolModel {
 
   static SymbolNet fromJsonString(String text) {
     final j = jsonDecode(text);
-    NetLayer layer(dynamic c) => NetLayer(
-        List<int>.from(c['shape']), _f16(c['w'] as String), _f16(c['b'] as String));
+    NetLayer layer(dynamic c) => NetLayer(List<int>.from(c['shape']),
+        _f16(c['w'] as String), _f16(c['b'] as String));
     return SymbolNet._(
       [for (final c in j['convs']) layer(c)],
       [for (final d in j['dense']) layer(d)],
@@ -218,8 +276,10 @@ Raster rasterize(Strokes strokes) {
   const r = _lw / 2, r2 = r * r;
 
   void disc(double cx, double cy) {
-    final i0 = math.max(0, (cy - r).floor()), i1 = math.min(n - 1, (cy + r).ceil());
-    final j0 = math.max(0, (cx - r).floor()), j1 = math.min(n - 1, (cx + r).ceil());
+    final i0 = math.max(0, (cy - r).floor()),
+        i1 = math.min(n - 1, (cy + r).ceil());
+    final j0 = math.max(0, (cx - r).floor()),
+        j1 = math.min(n - 1, (cx + r).ceil());
     for (var i = i0; i <= i1; i++) {
       for (var j = j0; j <= j1; j++) {
         final dx = j + 0.5 - cx, dy = i + 0.5 - cy;

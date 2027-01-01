@@ -120,7 +120,8 @@ class _CollectScreenState extends State<CollectScreen> {
                     padding: const EdgeInsets.all(12),
                     child: Row(
                       children: [
-                        Text('রাউন্ড $_round', style: theme.textTheme.labelLarge),
+                        Text('রাউন্ড $_round',
+                            style: theme.textTheme.labelLarge),
                         const Spacer(),
                         Text(
                           'বাকি ${_queue.length}/${kSymbols.length} · মোট সেভ ${_store.count}',
@@ -137,7 +138,8 @@ class _CollectScreenState extends State<CollectScreen> {
                   ),
                   SizedBox(
                     height: 24,
-                    child: Text(_current.hint, style: theme.textTheme.bodySmall),
+                    child:
+                        Text(_current.hint, style: theme.textTheme.bodySmall),
                   ),
                   Expanded(
                     child: Container(
@@ -166,7 +168,8 @@ class _CollectScreenState extends State<CollectScreen> {
                           child: const Text('সব মুছুন'),
                         ),
                         const SizedBox(width: 8),
-                        TextButton(onPressed: _skip, child: const Text('বাদ দিন')),
+                        TextButton(
+                            onPressed: _skip, child: const Text('বাদ দিন')),
                         const Spacer(),
                         FilledButton(
                           onPressed: _saving ? null : _save,

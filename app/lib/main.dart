@@ -19,15 +19,43 @@ void main() {
 Future<void> _selfTest() async {
   try {
     final w = await mathWorker;
-    List<P> line(List<List<double>> pts, double dx) => [for (final p in pts) P(p[0] + dx, p[1], 0)];
+    List<P> line(List<List<double>> pts, double dx) =>
+        [for (final p in pts) P(p[0] + dx, p[1], 0)];
     final strokes = <List<P>>[
-      line([[0, 0], [0, 60]], 0), // 1
-      line([[0, 10], [20, 0], [35, 15], [0, 60], [40, 60]], 30), // 2
-      line([[0, 30], [20, 31], [40, 29]], 90), line([[20, 10], [21, 30], [19, 50]], 90), // +
-      line([[0, 5], [30, 0], [10, 28], [35, 40], [0, 60]], 150), // 3
+      line([
+        [0, 0],
+        [0, 60]
+      ], 0), // 1
+      line([
+        [0, 10],
+        [20, 0],
+        [35, 15],
+        [0, 60],
+        [40, 60]
+      ], 30), // 2
+      line([
+        [0, 30],
+        [20, 31],
+        [40, 29]
+      ], 90),
+      line([
+        [20, 10],
+        [21, 30],
+        [19, 50]
+      ], 90), // +
+      line([
+        [0, 5],
+        [30, 0],
+        [10, 28],
+        [35, 40],
+        [0, 60]
+      ], 150), // 3
     ];
     final r = await w.read(strokes);
-    final items = [for (final l in r.lines) for (final it in l) it.op ?? 'ink'].join(' ');
+    final items = [
+      for (final l in r.lines)
+        for (final it in l) it.op ?? 'ink'
+    ].join(' ');
     debugPrint('LM_SELFTEST engine=${r.engine} ms=${r.ms} text=$items');
   } catch (e) {
     debugPrint('LM_SELFTEST failed: $e');
@@ -52,7 +80,8 @@ class HomeScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    void go(Widget w) => Navigator.of(context).push(MaterialPageRoute(builder: (_) => w));
+    void go(Widget w) =>
+        Navigator.of(context).push(MaterialPageRoute(builder: (_) => w));
     return Scaffold(
       appBar: AppBar(title: const Text('Leela Math (পরীক্ষামূলক)')),
       body: ListView(
@@ -62,7 +91,8 @@ class HomeScreen extends StatelessWidget {
             child: ListTile(
               leading: const Icon(Icons.edit_note),
               title: const Text('শব্দ + অঙ্ক পরীক্ষা'),
-              subtitle: const Text('এক লাইনে বাংলা শব্দ আর অঙ্ক লিখে দেখুন কী চেনে'),
+              subtitle:
+                  const Text('এক লাইনে বাংলা শব্দ আর অঙ্ক লিখে দেখুন কী চেনে'),
               onTap: () => go(const TryScreen()),
             ),
           ),
@@ -70,7 +100,8 @@ class HomeScreen extends StatelessWidget {
             child: ListTile(
               leading: const Icon(Icons.draw),
               title: const Text('নমুনা সংগ্রহ'),
-              subtitle: const Text('একটা একটা চিহ্ন লিখে ট্রেনিংয়ের নমুনা দিন'),
+              subtitle:
+                  const Text('একটা একটা চিহ্ন লিখে ট্রেনিংয়ের নমুনা দিন'),
               onTap: () => go(const CollectScreen()),
             ),
           ),

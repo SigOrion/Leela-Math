@@ -21,16 +21,19 @@ class MixedResult {
   final List<Chunk> chunks;
   final int mathMs, wordMs;
   final String engine;
-  const MixedResult(this.text, this.angle, this.chunks, this.mathMs, this.wordMs, this.engine);
+  const MixedResult(this.text, this.angle, this.chunks, this.mathMs,
+      this.wordMs, this.engine);
 }
 
 const _bnDigits = '০১২৩৪৫৬৭৮৯';
-bool _isDigit(String c) => _bnDigits.contains(c) || (c.codeUnitAt(0) >= 48 && c.codeUnitAt(0) <= 57);
+bool _isDigit(String c) =>
+    _bnDigits.contains(c) || (c.codeUnitAt(0) >= 48 && c.codeUnitAt(0) <= 57);
 
 class MixedRecognizer {
   static const lang = 'bn';
   final MathWorker math;
-  final mlkit.DigitalInkRecognizer _ink = mlkit.DigitalInkRecognizer(languageCode: lang);
+  final mlkit.DigitalInkRecognizer _ink =
+      mlkit.DigitalInkRecognizer(languageCode: lang);
   final _models = mlkit.DigitalInkRecognizerModelManager();
 
   MixedRecognizer(this.math);
@@ -38,7 +41,8 @@ class MixedRecognizer {
   Future<bool> wordModelReady() => _models.isModelDownloaded(lang);
 
   /// Downloads the Bengali model once (about 20 MB); afterwards it works offline.
-  Future<bool> downloadWordModel() => _models.downloadModel(lang, isWifiRequired: false);
+  Future<bool> downloadWordModel() =>
+      _models.downloadModel(lang, isWifiRequired: false);
 
   void close() => _ink.close();
 
@@ -46,15 +50,22 @@ class MixedRecognizer {
     final m = mlkit.Ink()
       ..strokes = [
         for (final s in ink)
-          mlkit.Stroke()..points = [for (final p in s) mlkit.StrokePoint(x: p.x, y: p.y, t: p.t)]
+          mlkit.Stroke()
+            ..points = [
+              for (final p in s) mlkit.StrokePoint(x: p.x, y: p.y, t: p.t)
+            ]
       ];
     final c = await _ink.recognize(m,
-        context: mlkit.DigitalInkRecognitionContext(preContext: pre.isEmpty ? null : pre));
+        context: mlkit.DigitalInkRecognitionContext(
+            preContext: pre.isEmpty ? null : pre));
     return c.isEmpty ? '' : c.first.text.trim();
   }
 
   Future<MixedResult> recognize(Strokes input, {bool useWords = true}) async {
-    final strokes = [for (final s in input) if (s.isNotEmpty) s];
+    final strokes = [
+      for (final s in input)
+        if (s.isNotEmpty) s
+    ];
     if (strokes.isEmpty) return const MixedResult('', 0, [], 0, 0, '');
     // Operators and line layout come from the background isolate.
     final r = await math.read(strokes);
@@ -68,7 +79,9 @@ class MixedRecognizer {
           var op = it.op!;
           // Crossed strokes between letters are the variable x, not ×.
           final prev = buf.toString().trimRight();
-          if (op == '×' && (prev.isEmpty || !(_isDigit(prev[prev.length - 1]) || prev.endsWith(')')))) {
+          if (op == '×' &&
+              (prev.isEmpty ||
+                  !(_isDigit(prev[prev.length - 1]) || prev.endsWith(')')))) {
             op = 'x';
           }
           buf.write(op);
@@ -84,7 +97,8 @@ class MixedRecognizer {
           } catch (_) {}
           a = a.replaceAll(' ', '');
           b = b.replaceAll(' ', '');
-          final f = '${a.length > 1 && RegExp(r'[^0-9০-৯]').hasMatch(a) ? '($a)' : a}/'
+          final f =
+              '${a.length > 1 && RegExp(r'[^0-9০-৯]').hasMatch(a) ? '($a)' : a}/'
               '${b.length > 1 && RegExp(r'[^0-9০-৯]').hasMatch(b) ? '($b)' : b}';
           buf.write(f);
           chunks.add(Chunk(f, false));
@@ -102,6 +116,7 @@ class MixedRecognizer {
       }
       lines.add(buf.toString());
     }
-    return MixedResult(lines.join('\n'), r.angle, chunks, r.ms, sw.elapsedMilliseconds, r.engine);
+    return MixedResult(lines.join('\n'), r.angle, chunks, r.ms,
+        sw.elapsedMilliseconds, r.engine);
   }
 }

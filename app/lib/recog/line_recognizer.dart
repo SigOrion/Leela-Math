@@ -13,10 +13,38 @@ final _digits = {
 const _twins = {'bn_0': 'en_0', 'en_0': 'bn_0', 'bn_4': 'en_8', 'en_8': 'bn_4'};
 const _supSrc = '0123456789০১২৩৪৫৬৭৮৯', _sup = '⁰¹²³⁴⁵⁶⁷⁸⁹';
 const _rotAmbig = {
-  'en_6', 'en_9', 'bn_6', 'bn_9', 'var_n', 'var_d', 'cap_p', 'var_b', 'lt',
-  'gt', 'le', 'ge', 'cup', 'cap', 'lparen', 'rparen', 'lbrack', 'rbrack',
-  'lbrace', 'rbrace', 'therefore', 'because', 'minus', 'slash', 'en_1',
-  'bn_1', 'arrow', 'var_m', 'var_h', 'var_r', 'var_t', 'var_c',
+  'en_6',
+  'en_9',
+  'bn_6',
+  'bn_9',
+  'var_n',
+  'var_d',
+  'cap_p',
+  'var_b',
+  'lt',
+  'gt',
+  'le',
+  'ge',
+  'cup',
+  'cap',
+  'lparen',
+  'rparen',
+  'lbrack',
+  'rbrack',
+  'lbrace',
+  'rbrace',
+  'therefore',
+  'because',
+  'minus',
+  'slash',
+  'en_1',
+  'bn_1',
+  'arrow',
+  'var_m',
+  'var_h',
+  'var_r',
+  'var_t',
+  'var_c',
 };
 
 double median(List<double> a) {
@@ -153,8 +181,13 @@ class Group {
 }
 
 List<Group> groupStrokes(Strokes strokes) {
-  final boxes = [for (var i = 0; i < strokes.length; i++) Group(strokes, [i])];
-  final hs = [for (final b in boxes) if (b.h > 0) b.h];
+  final boxes = [
+    for (var i = 0; i < strokes.length; i++) Group(strokes, [i])
+  ];
+  final hs = [
+    for (final b in boxes)
+      if (b.h > 0) b.h
+  ];
   final ref = math.max(hs.isEmpty ? 1.0 : median(hs), 1.0);
   final order = List.generate(strokes.length, (i) => i)
     ..sort((a, b) =>
@@ -202,7 +235,8 @@ void classifyGroups(SymbolModel net, Strokes strokes, List<Group> groups) {
   }
 }
 
-List<Group> _mergePass(SymbolModel net, Strokes strokes, List<Group> groups, double ref) {
+List<Group> _mergePass(
+    SymbolModel net, Strokes strokes, List<Group> groups, double ref) {
   var changed = true;
   while (changed && groups.length > 1) {
     changed = false;
@@ -232,7 +266,8 @@ bool _isLetter(String l) => l.startsWith('var_') || l.startsWith('cap_');
 
 (String, double) _bestOf(SymbolModel net, Group g, Set<String> banned) {
   final p = g.probs!;
-  final ks = List.generate(p.length, (i) => i)..sort((a, b) => p[b].compareTo(p[a]));
+  final ks = List.generate(p.length, (i) => i)
+    ..sort((a, b) => p[b].compareTo(p[a]));
   for (final k in ks) {
     if (!banned.contains(net.labels[k])) return (net.labels[k], p[k]);
   }
@@ -244,8 +279,12 @@ bool _isLetter(String l) => l.startsWith('var_') || l.startsWith('cap_');
     for (final g in groups)
       if (_digits.contains(g.label) || _isLetter(g.label)) g.h
   ];
-  final ref = math.max(median(tall.isNotEmpty ? tall : [for (final g in groups) g.h]), 1.0);
-  final db = [for (final g in groups) if (_digits.contains(g.label)) g.y1];
+  final ref = math.max(
+      median(tall.isNotEmpty ? tall : [for (final g in groups) g.h]), 1.0);
+  final db = [
+    for (final g in groups)
+      if (_digits.contains(g.label)) g.y1
+  ];
   final base = median(db.isNotEmpty ? db : [for (final g in groups) g.y1]);
   return (ref, base);
 }
@@ -278,8 +317,12 @@ List<Group> _applyContext(SymbolModel net, List<Group> groups) {
         ? 'times'
         : 'var_x';
   }
-  final bn = groups.where((g) => g.label.startsWith('bn_') && !_twins.containsKey(g.label)).length;
-  final en = groups.where((g) => g.label.startsWith('en_') && !_twins.containsKey(g.label)).length;
+  final bn = groups
+      .where((g) => g.label.startsWith('bn_') && !_twins.containsKey(g.label))
+      .length;
+  final en = groups
+      .where((g) => g.label.startsWith('en_') && !_twins.containsKey(g.label))
+      .length;
   if (bn != en) {
     for (final g in groups) {
       final t = _twins[g.label];
@@ -296,7 +339,10 @@ String toText(List<Group> groups) {
   Group? prev;
   for (final g in groups) {
     var ch = g.glyph;
-    if (_digits.contains(g.label) && prev != null && g.h < 0.7 * ref && g.y1 < base - 0.35 * ref) {
+    if (_digits.contains(g.label) &&
+        prev != null &&
+        g.h < 0.7 * ref &&
+        g.y1 < base - 0.35 * ref) {
       final k = _supSrc.indexOf(ch);
       if (k >= 0) ch = _sup[k % 10];
     }
@@ -316,8 +362,12 @@ class LineResult {
 
 /// Recognise one line of math. If [upright] is true the strokes are taken
 /// as already straightened (used for chunks of a mixed word+math line).
-LineResult recognizeLine(SymbolModel net, Strokes input, {bool upright = false}) {
-  final strokes = [for (final s in input) if (s.isNotEmpty) s];
+LineResult recognizeLine(SymbolModel net, Strokes input,
+    {bool upright = false}) {
+  final strokes = [
+    for (final s in input)
+      if (s.isNotEmpty) s
+  ];
   if (strokes.isEmpty) return const LineResult('', 0, []);
   final (cx, cy) = centre(strokes);
   double? ang = upright ? 0 : lineAngle(strokes);
@@ -345,8 +395,12 @@ LineResult recognizeLine(SymbolModel net, Strokes input, {bool upright = false})
     groups = pick.$3;
   } else {
     classifyGroups(net, up, groups);
-    final hs = [for (final g in groups) if (g.h > 0) g.h];
-    groups = _mergePass(net, up, groups, math.max(hs.isEmpty ? 1.0 : median(hs), 1.0));
+    final hs = [
+      for (final g in groups)
+        if (g.h > 0) g.h
+    ];
+    groups = _mergePass(
+        net, up, groups, math.max(hs.isEmpty ? 1.0 : median(hs), 1.0));
   }
   groups = _applyContext(net, groups);
   return LineResult(toText(groups), ang ?? 0, groups);

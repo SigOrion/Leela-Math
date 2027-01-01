@@ -90,7 +90,8 @@ List<List<int>> lineIndices(List<Box> boxes, {List<double?>? centres}) {
           final o = boxes[m];
           final dx = math.max(0.0, math.max(o.x0 - b.x1, b.x0 - o.x1));
           if (dx > 0.5 * ref) continue;
-          gap = math.min(gap, math.max(0.0, math.max(o.y0 - b.y1, b.y0 - o.y1)));
+          gap =
+              math.min(gap, math.max(0.0, math.max(o.y0 - b.y1, b.y0 - o.y1)));
         }
         if (gap < 0.6 * ref && gap < bestD) {
           best = k;
@@ -100,7 +101,8 @@ List<List<int>> lineIndices(List<Box> boxes, {List<double?>? centres}) {
     }
     if (best < 0) {
       lines.add([i]);
-      bands.add(centres?[i] != null ? [cy - ref / 2, cy + ref / 2] : [b.y0, b.y1]);
+      bands.add(
+          centres?[i] != null ? [cy - ref / 2, cy + ref / 2] : [b.y0, b.y1]);
     } else {
       lines[best].add(i);
       if (b.h >= 0.5 * ref && centres?[i] == null) {
@@ -110,13 +112,16 @@ List<List<int>> lineIndices(List<Box> boxes, {List<double?>? centres}) {
     }
   }
   final order = List.generate(lines.length, (k) => k)
-    ..sort((a, b) => (bands[a][0] + bands[a][1]).compareTo(bands[b][0] + bands[b][1]));
+    ..sort((a, b) =>
+        (bands[a][0] + bands[a][1]).compareTo(bands[b][0] + bands[b][1]));
   return [for (final k in order) lines[k]];
 }
 
 /// Splits strokes (in writing order) into lines.
 List<Strokes> splitLines(Strokes strokes) => [
-      for (final l in lineIndices([for (final s in strokes) Box([s])]))
+      for (final l in lineIndices([
+        for (final s in strokes) Box([s])
+      ]))
         [for (final i in l) strokes[i]]
     ];
 
@@ -131,14 +136,19 @@ class Fraction {
 /// directly above and directly below it, both within the bar's width.
 List<Fraction> findFractions(Strokes strokes) {
   final n = strokes.length;
-  final boxes = [for (final s in strokes) Box([s])];
+  final boxes = [
+    for (final s in strokes) Box([s])
+  ];
   final ref = math.max(_p80([for (final b in boxes) b.h]), 8.0);
   final used = <int>{};
   final out = <Fraction>[];
   // Longest bars first, so an outer bar claims its writing.
   final bars = [
     for (var i = 0; i < n; i++)
-      if (_straight(strokes[i]) && boxes[i].w > 0.5 * ref && boxes[i].h < 0.25 * boxes[i].w) i
+      if (_straight(strokes[i]) &&
+          boxes[i].w > 0.5 * ref &&
+          boxes[i].h < 0.25 * boxes[i].w)
+        i
   ]..sort((a, b) => boxes[b].w.compareTo(boxes[a].w));
   for (final i in bars) {
     if (used.contains(i)) continue;
@@ -156,11 +166,13 @@ List<Fraction> findFractions(Strokes strokes) {
       }
     }
     // Not "=": both parts must hold more than another flat bar.
-    bool real(List<int> part) => part.any((j) => !(boxes[j].h < 0.25 * boxes[j].w));
+    bool real(List<int> part) =>
+        part.any((j) => !(boxes[j].h < 0.25 * boxes[j].w));
     if (num.isEmpty || den.isEmpty || !real(num) || !real(den)) continue;
     // Small marks above a Bengali headline (চন্দ্রবিন্দু, the top of a
     // vowel sign) are not a numerator: both parts must be full height.
-    final nb = Box([for (final j in num) strokes[j]]), db = Box([for (final j in den) strokes[j]]);
+    final nb = Box([for (final j in num) strokes[j]]),
+        db = Box([for (final j in den) strokes[j]]);
     if (nb.h < 0.45 * ref || db.h < 0.45 * ref) continue;
     // Pull in strokes that belong to the numerator/denominator above/below
     // those already found (e.g. a tall digit reaching past the window).
@@ -206,9 +218,13 @@ List<List<Item>> readPad(SymbolModel net, Strokes strokes) {
     // fractions are judged against the line's writing height.
     final hs = <double>[
       for (final u in l)
-        if (units[u].first >= 0) Box([strokes[units[u].first]]).h
+        if (units[u].first >= 0)
+          Box([strokes[units[u].first]]).h
         else ...[
-          for (final j in [...fr[-1 - units[u].first].num, ...fr[-1 - units[u].first].den])
+          for (final j in [
+            ...fr[-1 - units[u].first].num,
+            ...fr[-1 - units[u].first].den
+          ])
             Box([strokes[j]]).h
         ]
     ];
@@ -217,6 +233,7 @@ List<List<Item>> readPad(SymbolModel net, Strokes strokes) {
       if (run.isNotEmpty) items.addAll(readLine(net, [...run], refH: lineRef));
       run.clear();
     }
+
     for (final u in l) {
       final id = units[u].first;
       if (id >= 0) {
@@ -224,7 +241,8 @@ List<List<Item>> readPad(SymbolModel net, Strokes strokes) {
       } else {
         flush();
         final f = fr[-1 - id];
-        items.add(Item.frac([for (final j in f.num) strokes[j]], [for (final j in f.den) strokes[j]]));
+        items.add(Item.frac([for (final j in f.num) strokes[j]],
+            [for (final j in f.den) strokes[j]]));
       }
     }
     flush();
@@ -238,7 +256,9 @@ List<List<Item>> readPad(SymbolModel net, Strokes strokes) {
 Strokes _gatherDivision(Strokes line, double? refH) {
   final n = line.length;
   if (n < 3) return line;
-  final boxes = [for (final s in line) Box([s])];
+  final boxes = [
+    for (final s in line) Box([s])
+  ];
   final ref = refH ?? math.max(_p80([for (final b in boxes) b.h]), 8.0);
   final taken = <int>{};
   final after = <int, List<int>>{};
@@ -265,7 +285,10 @@ Strokes _gatherDivision(Strokes line, double? refH) {
   final moved = {for (final v in after.values) ...v};
   return [
     for (var i = 0; i < n; i++)
-      if (!moved.contains(i)) ...[line[i], for (final d in after[i] ?? const <int>[]) line[d]]
+      if (!moved.contains(i)) ...[
+        line[i],
+        for (final d in after[i] ?? const <int>[]) line[d]
+      ]
   ];
 }
 
@@ -273,20 +296,24 @@ bool _straight(List<P> s) {
   if (s.length < 2) return false;
   var len = 0.0;
   for (var i = 1; i < s.length; i++) {
-    len += math.sqrt(math.pow(s[i].x - s[i - 1].x, 2) + math.pow(s[i].y - s[i - 1].y, 2));
+    len += math.sqrt(
+        math.pow(s[i].x - s[i - 1].x, 2) + math.pow(s[i].y - s[i - 1].y, 2));
   }
-  final d = math.sqrt(math.pow(s.last.x - s.first.x, 2) + math.pow(s.last.y - s.first.y, 2));
+  final d = math.sqrt(
+      math.pow(s.last.x - s.first.x, 2) + math.pow(s.last.y - s.first.y, 2));
   return len > 0 && d / len > 0.85;
 }
 
 /// Angle of a stroke's chord in degrees, 0..180 (0 = horizontal).
 double _deg(List<P> s) {
-  final a = math.atan2(s.last.y - s.first.y, s.last.x - s.first.x) * 180 / math.pi;
+  final a =
+      math.atan2(s.last.y - s.first.y, s.last.x - s.first.x) * 180 / math.pi;
   return (a + 360) % 180;
 }
 
 bool _segCross(P a, P b, P c, P d) {
-  double o(P p, P q, P r) => (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x);
+  double o(P p, P q, P r) =>
+      (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x);
   return o(a, b, c) * o(a, b, d) < 0 && o(c, d, a) * o(c, d, b) < 0;
 }
 
@@ -306,12 +333,16 @@ bool _cross(List<P> s, List<P> t) {
 List<Item> readLine(SymbolModel net, Strokes line0, {double? refH}) {
   final line = _gatherDivision(line0, refH);
   final n = line.length;
-  final boxes = [for (final s in line) Box([s])];
+  final boxes = [
+    for (final s in line) Box([s])
+  ];
   final ref = refH ?? math.max(_p80([for (final b in boxes) b.h]), 8.0);
   final band = Box(line);
   final topCut = band.y0 + 0.25 * band.h, botCut = band.y1 - 0.1 * band.h;
   bool bar(int i) =>
-      _straight(line[i]) && boxes[i].w > 0.3 * ref && boxes[i].h < 0.3 * boxes[i].w;
+      _straight(line[i]) &&
+      boxes[i].w > 0.3 * ref &&
+      boxes[i].h < 0.3 * boxes[i].w;
   bool alone(int i, Iterable<int> skip) {
     final b = boxes[i];
     for (var j = 0; j < n; j++) {
@@ -328,7 +359,8 @@ List<Item> readLine(SymbolModel net, Strokes line0, {double? refH}) {
     // Finger dots are often small blobs or short dashes, so a "dot" is any
     // mark much smaller than both the writing height and the bar.
     if (i + 2 < n) {
-      final idx = [i, i + 1, i + 2]..sort((a, b) => boxes[b].w.compareTo(boxes[a].w));
+      final idx = [i, i + 1, i + 2]
+        ..sort((a, b) => boxes[b].w.compareTo(boxes[a].w));
       final bi = idx.first;
       final dots = idx.sublist(1);
       bool dot(int d) {
@@ -336,10 +368,12 @@ List<Item> readLine(SymbolModel net, Strokes line0, {double? refH}) {
         final sz = math.max(o.w, o.h);
         return sz < 0.45 * ref && o.w < 0.6 * boxes[bi].w;
       }
+
       if (bar(bi) && dots.every(dot)) {
         final b = boxes[bi];
         final ys = dots.map((d) => boxes[d].cy).toList()..sort();
-        final inX = dots.every((d) => boxes[d].x1 > b.x0 - 0.2 * b.w && boxes[d].x0 < b.x1 + 0.2 * b.w);
+        final inX = dots.every((d) =>
+            boxes[d].x1 > b.x0 - 0.2 * b.w && boxes[d].x0 < b.x1 + 0.2 * b.w);
         final near = dots.every((d) => (boxes[d].cy - b.cy).abs() < 0.9 * ref);
         if (inX && near && ys[0] < b.cy && ys[1] > b.cy) return ('÷', 1, 3);
       }
@@ -360,15 +394,22 @@ List<Item> readLine(SymbolModel net, Strokes line0, {double? refH}) {
         final p = boxes[i], q = boxes[i + 1];
         final ov = math.min(p.x1, q.x1) - math.max(p.x0, q.x0);
         final gap = (p.cy - q.cy).abs();
-        if (ov > 0.5 * math.min(p.w, q.w) && math.min(p.w, q.w) > 0.5 * math.max(p.w, q.w) &&
-            gap > 0.1 * ref && gap < 0.7 * ref &&
-            both.cy > topCut && alone(i, [i + 1]) && alone(i + 1, [i])) {
+        if (ov > 0.5 * math.min(p.w, q.w) &&
+            math.min(p.w, q.w) > 0.5 * math.max(p.w, q.w) &&
+            gap > 0.1 * ref &&
+            gap < 0.7 * ref &&
+            both.cy > topCut &&
+            alone(i, [i + 1]) &&
+            alone(i + 1, [i])) {
           return ('=', 1, 2);
         }
       }
     }
     // − : a lone bar in the middle of the line (not a word's headline).
-    if (bar(i) && boxes[i].cy > topCut && boxes[i].cy < botCut && alone(i, const []) &&
+    if (bar(i) &&
+        boxes[i].cy > topCut &&
+        boxes[i].cy < botCut &&
+        alone(i, const []) &&
         boxes[i].w < 1.5 * ref) {
       return ('−', 1, 1);
     }
