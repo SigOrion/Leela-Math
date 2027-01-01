@@ -4,6 +4,7 @@ import 'collect/collect_screen.dart';
 import 'recog/math_worker.dart';
 import 'recog/symbol_net.dart';
 import 'try/try_screen.dart';
+import 'update/updater.dart';
 
 /// Started once at launch; the try screen reuses it.
 late final Future<MathWorker> mathWorker;
@@ -83,7 +84,10 @@ class HomeScreen extends StatelessWidget {
     void go(Widget w) =>
         Navigator.of(context).push(MaterialPageRoute(builder: (_) => w));
     return Scaffold(
-      appBar: AppBar(title: const Text('Leela Math (পরীক্ষামূলক)')),
+      appBar: AppBar(
+        title: const Text('Leela Math (পরীক্ষামূলক)'),
+        actions: const [UpdateButton()],
+      ),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [

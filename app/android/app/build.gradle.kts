@@ -29,11 +29,24 @@ android {
         versionName = flutter.versionName
     }
 
+    // One fixed test key (from CI secrets), so each new build installs over
+    // the old one. Without it, falls back to the machine's debug key.
+    val ksFile = System.getenv("LM_KEYSTORE")
+    signingConfigs {
+        if (ksFile != null && file(ksFile).exists()) {
+            create("test") {
+                storeFile = file(ksFile)
+                storePassword = System.getenv("LM_KEYSTORE_PASS")
+                keyAlias = "leelamath"
+                keyPassword = System.getenv("LM_KEYSTORE_PASS")
+            }
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.findByName("test")
+                ?: signingConfigs.getByName("debug")
             // R8 code shrinking removed WorkManager's generated Room database
             // (pulled in by ML Kit's model downloader), crashing at launch.
             // Keep the test build unshrunk; add keep rules before store release.
