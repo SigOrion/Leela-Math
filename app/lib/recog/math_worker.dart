@@ -78,7 +78,7 @@ class MathWorker {
   MathWorker._(this._send, this.engine);
 
   void _onMessage(dynamic m) {
-    if (m is! List || m.length != 5) return;
+    if (m is! List || m.length != 6) return;
     final c = _pending.remove(m[0] as int);
     c?.complete(ReadResult(
       m[1] as double,

@@ -52,6 +52,13 @@ class InkController extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Drops the stroke being drawn (the first finger of a scroll).
+  void _cancel() {
+    if (_strokes.isNotEmpty && penDown) _strokes.removeLast();
+    penDown = false;
+    notifyListeners();
+  }
+
   void undo() {
     if (_strokes.isEmpty) return;
     _strokes.removeLast();
@@ -79,12 +86,21 @@ class InkCanvas extends StatefulWidget {
   /// Draws a faint baseline guide, helps users write at a consistent size.
   final bool showGuides;
 
+  /// If set, two fingers scroll instead of writing: called with how far
+  /// the fingers moved. The stroke the first finger had started is dropped.
+  final void Function(Offset delta)? onTwoFingerPan;
+
+  /// Draws a transparent layer (for writing over other content).
+  final bool transparent;
+
   const InkCanvas({
     super.key,
     required this.controller,
     this.inkColor = Colors.black87,
     this.strokeWidth = 4,
     this.showGuides = true,
+    this.onTwoFingerPan,
+    this.transparent = false,
   });
 
   @override
@@ -93,27 +109,66 @@ class InkCanvas extends StatefulWidget {
 
 class _InkCanvasState extends State<InkCanvas> {
   int? _activePointer;
+  final _down = <int, Offset>{};
+  bool _panning = false;
+  Offset? _panAt;
+
+  Offset _mid() =>
+      _down.values.reduce((a, b) => a + b) / _down.length.toDouble();
 
   @override
   Widget build(BuildContext context) {
+    final pan = widget.onTwoFingerPan;
     return Listener(
       behavior: HitTestBehavior.opaque,
       onPointerDown: (e) {
+        _down[e.pointer] = e.localPosition;
+        if (pan != null && _down.length >= 2) {
+          // Second finger: this is a scroll, not writing.
+          if (_activePointer != null) {
+            widget.controller._cancel();
+            _activePointer = null;
+          }
+          _panning = true;
+          _panAt = _mid();
+          return;
+        }
+        if (_panning) return;
         // Only one finger writes at a time; ignore palm/second touches.
         if (_activePointer != null) return;
         _activePointer = e.pointer;
         widget.controller._begin(e.localPosition);
       },
       onPointerMove: (e) {
+        if (_down.containsKey(e.pointer)) _down[e.pointer] = e.localPosition;
+        if (_panning) {
+          if (_down.length >= 2) {
+            final m = _mid();
+            pan?.call(m - (_panAt ?? m));
+            _panAt = m;
+          }
+          return;
+        }
         if (e.pointer != _activePointer) return;
         widget.controller._extend(e.localPosition);
       },
       onPointerUp: (e) {
+        _down.remove(e.pointer);
+        if (_panning) {
+          if (_down.isEmpty) _panning = false;
+          _panAt = _down.isEmpty ? null : _mid();
+          return;
+        }
         if (e.pointer != _activePointer) return;
         _activePointer = null;
         widget.controller._end();
       },
       onPointerCancel: (e) {
+        _down.remove(e.pointer);
+        if (_panning) {
+          if (_down.isEmpty) _panning = false;
+          return;
+        }
         if (e.pointer != _activePointer) return;
         _activePointer = null;
         widget.controller._end();
