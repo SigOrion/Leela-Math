@@ -149,8 +149,17 @@ class MathWorker {
     reply.send([port.sendPort, engine]);
     port.listen((m) {
       final id = m[0] as int;
-      final r = _read(
-          net, engine, _unpack(m[1] as List), m[2] as double?, m[3] as double?);
+      ReadResult r;
+      try {
+        r = _read(net, engine, _unpack(m[1] as List), m[2] as double?,
+            m[3] as double?);
+      } catch (e, st) {
+        // Never leave the caller waiting: report and answer with nothing.
+        // ignore: avoid_print
+        print('LM_WORKER_ERROR $e '
+            '${st.toString().split('\n').take(5).join(' | ')}');
+        r = const ReadResult(0, [], 0, 'error');
+      }
       reply.send([
         id,
         r.angle,

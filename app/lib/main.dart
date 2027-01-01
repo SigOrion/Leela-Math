@@ -51,7 +51,7 @@ Future<void> _selfTest() async {
         [0, 60]
       ], 150), // 3
     ];
-    final r = await w.read(strokes);
+    final r = await w.read(strokes).timeout(const Duration(seconds: 20));
     final items = [
       for (final l in r.lines)
         for (final it in l) it.op ?? 'ink'
