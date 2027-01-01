@@ -149,12 +149,21 @@ List<Fraction> findFractions(Strokes strokes) {
   final used = <int>{};
   final out = <Fraction>[];
   // Longest bars first, so an outer bar claims its writing.
+  // Clean bars: straight and flat. Soft bars (short, slanted or wobbly)
+  // count only when a number sits right above and another right below
+  // (the user's rule: two stacked numbers suggest a bar between them).
+  bool clean(int i) =>
+      _straight(strokes[i]) &&
+      boxes[i].w > 0.5 * ref &&
+      boxes[i].h < 0.3 * boxes[i].w;
+  bool soft(int i) =>
+      strokes[i].length >= 2 &&
+      boxes[i].w > 0.3 * ref &&
+      boxes[i].h < 0.55 * boxes[i].w &&
+      boxes[i].h < 0.35 * ref;
   final bars = [
     for (var i = 0; i < n; i++)
-      if (_straight(strokes[i]) &&
-          boxes[i].w > 0.5 * ref &&
-          boxes[i].h < 0.3 * boxes[i].w)
-        i
+      if (clean(i) || soft(i)) i
   ]..sort((a, b) => boxes[b].w.compareTo(boxes[a].w));
   for (final i in bars) {
     if (used.contains(i)) continue;
@@ -169,7 +178,7 @@ List<Fraction> findFractions(Strokes strokes) {
       final o = boxes[j];
       if (o.cx < lo || o.cx > hi) continue;
       final ov = math.min(o.x1, bar.x1) - math.max(o.x0, bar.x0);
-      if (ov < 0.6 * math.max(o.w, 1)) continue;
+      if (ov < (clean(i) ? 0.6 : 0.3) * math.max(o.w, 1)) continue;
       if (o.y1 <= bar.cy + 0.25 * ref && bar.cy - o.y1 < 1.0 * ref) {
         num.add(j);
       } else if (o.y0 >= bar.cy - 0.25 * ref && o.y0 - bar.cy < 1.0 * ref) {
@@ -184,6 +193,13 @@ List<Fraction> findFractions(Strokes strokes) {
     // vowel sign) are not a numerator: both parts must be full height.
     bool tall(List<int> part) => part.any((j) => boxes[j].h >= 0.45 * ref);
     if (!tall(num) || !tall(den)) continue;
+    if (!clean(i)) {
+      // A soft bar needs the two parts truly stacked over each other.
+      final nb = Box([for (final j in num) strokes[j]]),
+          db = Box([for (final j in den) strokes[j]]);
+      final ov = math.min(nb.x1, db.x1) - math.max(nb.x0, db.x0);
+      if (ov < 0.5 * math.min(nb.w, db.w)) continue;
+    }
     // Letters hang from a Bengali headline and cross or touch it; the top
     // and bottom of a fraction stand apart from the bar.
     final touching =
@@ -688,6 +704,9 @@ double? writingAngle(Strokes strokes, {double? hint}) {
   }
   // 2. previous piece's direction
   if (hint != null) return hint;
+  // Numbers stacked with a bar between already read as a fraction as they
+  // are; don't mistake the stack for a line running downwards.
+  if (findFractions(strokes).isNotEmpty) return 0;
   // 3. centres, when the piece is clearly a run of symbols in writing
   // order (lineAngle checks that the centres advance as writing goes on).
   if (strokes.length < 3) return 0;
