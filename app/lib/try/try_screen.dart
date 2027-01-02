@@ -380,7 +380,9 @@ class _TryScreenState extends State<TryScreen> {
         RegExp(r'বর্গ|ঘন|ঘাত|সূচক|মূল|[²³^√]|x|y|M|D').hasMatch(q) || _qi < 0;
     rec.allowDegree = RegExp(r'ডিগ্রি|কোণ|°|তাপ').hasMatch(q);
     rec.numbers = {
-      for (final m in RegExp(r'[০-৯0-9]+').allMatches(_context))
+      // Only the question's own numbers: never the solution's results, so
+      // the right answer can't be put in place of what was written.
+      for (final m in RegExp(r'[০-৯0-9]+').allMatches(_question.text))
         m[0]!.replaceAllMapped(
             RegExp(r'[0-9]'), (d) => '০১২৩৪৫৬৭৮৯'[int.parse(d[0]!)])
     };

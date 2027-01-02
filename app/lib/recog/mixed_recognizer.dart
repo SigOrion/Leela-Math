@@ -145,6 +145,29 @@ class MixedRecognizer {
   /// when ML Kit is unsure; it never replaces clearly written ink.
   Set<String> pairs = {};
 
+  /// Words that follow a number: a short unclear piece right after a
+  /// number is most likely one of these.
+  static const unitWords = {
+    'টি',
+    'টা',
+    'জন',
+    'টাকা',
+    'দিন',
+    'ঘণ্টা',
+    'মিনিট',
+    'সেকেন্ড',
+    'বছর',
+    'মাস',
+    'কিমি',
+    'মিটার',
+    'সেমি',
+    'কেজি',
+    'গ্রাম',
+    'লিটার',
+    'শতাংশ',
+    'গুণ',
+  };
+
   /// Numbers likely in the answer (from the question and its solution).
   /// They only win over a garbled reading, never over another clearly
   /// read number, so a student's wrong number stays as written.
@@ -167,9 +190,17 @@ class MixedRecognizer {
     if (cands.isEmpty) return '';
     final before = pre.trim().split(RegExp(r'\s+'));
     final prevWord = before.isEmpty ? '' : before.last;
+    final topIsNumber = _numRe.hasMatch(cands[0].replaceAll(' ', ''));
     double score(String c, int rank) {
       var sc = -0.6 * rank;
       final words = c.split(RegExp(r'\s+')).where((w) => w.isNotEmpty).toList();
+      // Right after a number, a unit word (টি, টাকা, জন…) is likely.
+      if (words.isNotEmpty &&
+          _digitRe.hasMatch(
+              prevWord.isEmpty ? '' : prevWord[prevWord.length - 1]) &&
+          unitWords.contains(words.first)) {
+        sc += 1.2;
+      }
       if (words.isNotEmpty && prevWord.isNotEmpty) {
         final f = words.first;
         if (!_digitRe.hasMatch(f) &&
@@ -187,7 +218,13 @@ class MixedRecognizer {
         sc += 1.5;
       }
       final flat = c.replaceAll(' ', '');
-      if (_numRe.hasMatch(flat) && numbers.contains(_toBn(flat))) sc += 0.9;
+      // A known number only helps against a garbled first reading, never
+      // against another number: a written ৩৫০ must not become ৩০০.
+      if (!topIsNumber &&
+          _numRe.hasMatch(flat) &&
+          numbers.contains(_toBn(flat))) {
+        sc += 0.9;
+      }
       if (mathy) {
         if (_numRe.hasMatch(flat)) sc += 1.5;
         if (_bnLetter.hasMatch(c)) sc -= 1.0;
@@ -314,6 +351,32 @@ class MixedRecognizer {
           } catch (_) {}
           a = a.replaceAll(' ', '');
           b = b.replaceAll(' ', '');
+          // Top or bottom that isn't a number (৯/U, ৯/L): most likely not a
+          // fraction but a word whose long stroke looked like a bar, such
+          // as the tail of ি in টি. Read the whole thing as one word; keep
+          // it if that gives a known word.
+          final notNum = RegExp(r'[^0-9০-৯().+\-−×÷]');
+          if (useWords && (notNum.hasMatch(a) || notNum.hasMatch(b))) {
+            try {
+              final whole = <List<P>>[
+                ...it.num!,
+                if (it.bar != null) it.bar!,
+                ...it.den!,
+              ]..sort((x, y) => x.first.t.compareTo(y.first.t));
+              final w = await _readInk(whole, buf.toString());
+              final ws = w.split(' ').where((x) => x.isNotEmpty);
+              if (ws.isNotEmpty &&
+                  ws.every((x) =>
+                      vocab.contains(x) ||
+                      mathWords.contains(x) ||
+                      unitWords.contains(x) ||
+                      _numRe.hasMatch(x))) {
+                buf.write(buf.isEmpty || buf.toString().endsWith(' ') ? w : w);
+                chunks.add(Chunk(w, false));
+                continue;
+              }
+            } catch (_) {}
+          }
           final f =
               '${a.length > 1 && RegExp(r'[^0-9০-৯]').hasMatch(a) ? '($a)' : a}/'
               '${b.length > 1 && RegExp(r'[^0-9০-৯]').hasMatch(b) ? '($b)' : b}';

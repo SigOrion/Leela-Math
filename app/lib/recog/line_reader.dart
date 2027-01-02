@@ -20,19 +20,24 @@ class Item {
   final double prob;
   final Strokes? num, den;
 
+  /// A fraction's bar stroke (to re-read the whole thing as a word).
+  final List<P>? bar;
+
   /// For ink: 0 on the line, 1 raised (power), -1 lowered (subscript).
   final int script;
   const Item.ink(Strokes this.ink, {this.script = 0})
       : op = null,
         prob = 0,
         num = null,
-        den = null;
+        den = null,
+        bar = null;
   const Item.op(String this.op, this.prob)
       : ink = null,
         num = null,
         den = null,
+        bar = null,
         script = 0;
-  const Item.frac(Strokes this.num, Strokes this.den)
+  const Item.frac(Strokes this.num, Strokes this.den, [this.bar])
       : ink = null,
         op = null,
         prob = 1,
@@ -315,7 +320,7 @@ List<List<Item>> readPad(SymbolModel net, Strokes strokes,
         flush();
         final f = fr[-1 - id];
         items.add(Item.frac([for (final j in f.num) strokes[j]],
-            [for (final j in f.den) strokes[j]]));
+            [for (final j in f.den) strokes[j]], strokes[f.bar]));
       }
     }
     flush();

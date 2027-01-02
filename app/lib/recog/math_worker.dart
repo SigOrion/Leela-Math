@@ -88,8 +88,10 @@ class MathWorker {
             for (final it in line as List)
               switch (it[0]) {
                 'op' => Item.op(it[1] as String, it[2] as double),
-                'frac' =>
-                  Item.frac(_unpack(it[1] as List), _unpack(it[2] as List)),
+                'frac' => Item.frac(
+                    _unpack(it[1] as List),
+                    _unpack(it[2] as List),
+                    it.length > 3 ? _unpack(it[3] as List).first : null),
                 _ => Item.ink(_unpack(it[1] as List),
                     script: it.length > 2 ? it[2] as int : 0),
               }
@@ -170,7 +172,12 @@ class MathWorker {
                 it.op != null
                     ? ['op', it.op, it.prob]
                     : it.num != null
-                        ? ['frac', _pack(it.num!), _pack(it.den!)]
+                        ? [
+                            'frac',
+                            _pack(it.num!),
+                            _pack(it.den!),
+                            if (it.bar != null) _pack([it.bar!]),
+                          ]
                         : ['ink', _pack(it.ink!), it.script]
             ]
         ],
