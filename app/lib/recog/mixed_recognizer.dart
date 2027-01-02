@@ -255,7 +255,6 @@ class MixedRecognizer {
     return prev[b.length];
   }
 
-
   Future<String> _readInk(Strokes ink, String pre, {bool mathy = false}) async {
     final m = mlkit.Ink()
       ..strokes = [

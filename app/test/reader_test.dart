@@ -32,7 +32,7 @@ void main() {
         }
       }
       final desc = [
-        for (final l in readPad(net, up))
+        for (final l in readPad(net, up, oneLine: Platform.environment["ONE"] != null))
           l
               .map((it) => it.op != null
                   ? '[${it.op} ${(it.prob * 100).round()}]'

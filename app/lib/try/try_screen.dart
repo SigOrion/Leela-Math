@@ -77,6 +77,7 @@ class _TryScreenState extends State<TryScreen> {
     super.initState();
     _ink.addListener(_onInk);
     _init();
+    FeedbackSender.flushSaved(); // reports kept while offline
   }
 
   Future<void> _init() async {
@@ -636,31 +637,16 @@ class _TryScreenState extends State<TryScreen> {
       pieces: List.of(_history),
     );
     if (!mounted) return;
-    setState(() => _fbMsg =
-        err == null ? 'আপনার কথা পৌঁছেছে, ধন্যবাদ।' : 'পাঠানো যায়নি: $err');
-    if (err != null) {
-      // Don't lose a long note: offer to try again with the same text.
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text('পাঠানো যায়নি: $err'),
-        duration: const Duration(seconds: 10),
-        action: SnackBarAction(
-            label: 'আবার',
-            onPressed: () => FeedbackSender.report(
-                  note: note,
-                  strokes: pad,
-                  lines: List.of(_lines),
-                  current: _line.text,
-                  question: _question.text,
-                  build: Updater.build,
-                ).then((e) {
-                  if (mounted) {
-                    setState(() => _fbMsg = e == null
-                        ? 'আপনার কথা পৌঁছেছে, ধন্যবাদ।'
-                        : 'পাঠানো যায়নি: $e');
-                  }
-                })),
-      ));
-    }
+    final msg = err == null
+        ? 'আপনার কথা পৌঁছেছে, ধন্যবাদ।'
+        : err == 'saved'
+            ? 'ইন্টারনেট পাওয়া যায়নি। রিপোর্ট ফোনে রাখা আছে, ইন্টারনেট পেলে নিজেই যাবে।'
+            : 'পাঠানো যায়নি: $err';
+    setState(() => _fbMsg = msg);
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text(msg),
+      duration: Duration(seconds: err == null ? 3 : 8),
+    ));
   }
 
   void _pickQuestion(int i, [String? text]) {
