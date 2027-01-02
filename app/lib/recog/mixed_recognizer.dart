@@ -224,9 +224,11 @@ class MixedRecognizer {
       }
       String? hit;
       for (final v in vocab) {
-        if (v.length < 3 || (v.length - w.length).abs() > 1) continue;
+        // One letter off, or two for long words (দোকন for দোকানে).
+        final maxD = v.length >= 5 && w.length >= 4 ? 2 : 1;
+        if (v.length < 3 || (v.length - w.length).abs() > maxD) continue;
         if (_digitRe.hasMatch(v)) continue;
-        if (_edit1(w, v)) {
+        if (_dist(w, v, maxD) <= maxD) {
           if (hit != null && hit != v) return w; // two close words: unsure
           hit = v;
         }
@@ -235,29 +237,24 @@ class MixedRecognizer {
     }).join(' ');
   }
 
-  static bool _edit1(String a, String b) {
-    if (a == b) return false;
-    if (a.length == b.length) {
-      var d = 0;
-      for (var i = 0; i < a.length; i++) {
-        if (a.codeUnitAt(i) != b.codeUnitAt(i) && ++d > 1) return false;
+  /// Edit distance between a and b in code units (stops early past max).
+  static int _dist(String a, String b, int max) {
+    var prev = List<int>.generate(b.length + 1, (j) => j);
+    for (var i = 1; i <= a.length; i++) {
+      final cur = List<int>.filled(b.length + 1, 0)..[0] = i;
+      var rowMin = cur[0];
+      for (var j = 1; j <= b.length; j++) {
+        final c = a.codeUnitAt(i - 1) == b.codeUnitAt(j - 1) ? 0 : 1;
+        cur[j] = [prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + c]
+            .reduce((x, y) => x < y ? x : y);
+        if (cur[j] < rowMin) rowMin = cur[j];
       }
-      return d == 1;
+      if (rowMin > max) return max + 1;
+      prev = cur;
     }
-    final (s, l) = a.length < b.length ? (a, b) : (b, a);
-    var i = 0, j = 0, skipped = false;
-    while (i < s.length && j < l.length) {
-      if (s.codeUnitAt(i) == l.codeUnitAt(j)) {
-        i++;
-        j++;
-      } else {
-        if (skipped) return false;
-        skipped = true;
-        j++;
-      }
-    }
-    return true;
+    return prev[b.length];
   }
+
 
   Future<String> _readInk(Strokes ink, String pre, {bool mathy = false}) async {
     final m = mlkit.Ink()
@@ -278,14 +275,18 @@ class MixedRecognizer {
   }
 
   Future<MixedResult> recognize(Strokes input,
-      {bool useWords = true, double? angleHint, double? refHint}) async {
+      {bool useWords = true,
+      double? angleHint,
+      double? refHint,
+      bool oneLine = false}) async {
     final strokes = [
       for (final s in input)
         if (s.isNotEmpty) s
     ];
     if (strokes.isEmpty) return const MixedResult('', 0, [], 0, 0, '');
     // Operators and line layout come from the background isolate.
-    final r = await math.read(strokes, angleHint: angleHint, refHint: refHint);
+    final r = await math.read(strokes,
+        angleHint: angleHint, refHint: refHint, oneLine: oneLine);
     final sw = Stopwatch()..start();
     final chunks = <Chunk>[];
     final lines = <String>[];

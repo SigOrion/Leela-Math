@@ -8,5 +8,6 @@ void main() {
         'বিক্রি হল ১২৫ টি');
     expect(MixedRecognizer.nearWordsFor('কলা ছিল ৩০০টি', v), 'কলম ছিল ৩০০টি');
     expect(MixedRecognizer.nearWordsFor('একা', v), 'একা');
+    expect(MixedRecognizer.nearWordsFor('দোকন', v), 'দোকানে');
   });
 }

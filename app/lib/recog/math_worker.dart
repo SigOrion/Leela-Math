@@ -60,10 +60,10 @@ Strokes _unpack(List s) => [
     ];
 
 ReadResult _read(SymbolModel net, String engine, Strokes strokes,
-    double? angleHint, double? refHint) {
+    double? angleHint, double? refHint, bool oneLine) {
   final sw = Stopwatch()..start();
   final (up, ang) = straighten(strokes, hint: angleHint);
-  final lines = readPad(net, up, refHint: refHint);
+  final lines = readPad(net, up, refHint: refHint, oneLine: oneLine);
   return ReadResult(ang, lines, sw.elapsedMilliseconds, engine, seenRef);
 }
 
@@ -125,11 +125,11 @@ class MathWorker {
   }
 
   Future<ReadResult> read(Strokes strokes,
-      {double? angleHint, double? refHint}) {
+      {double? angleHint, double? refHint, bool oneLine = false}) {
     final id = _next++;
     final c = Completer<ReadResult>();
     _pending[id] = c;
-    _send.send([id, _pack(strokes), angleHint, refHint]);
+    _send.send([id, _pack(strokes), angleHint, refHint, oneLine]);
     return c.future;
   }
 
@@ -152,7 +152,7 @@ class MathWorker {
       ReadResult r;
       try {
         r = _read(net, engine, _unpack(m[1] as List), m[2] as double?,
-            m[3] as double?);
+            m[3] as double?, m.length > 4 && m[4] == true);
       } catch (e, st) {
         // Never leave the caller waiting: report and answer with nothing.
         // ignore: avoid_print

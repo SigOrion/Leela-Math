@@ -394,7 +394,10 @@ class _TryScreenState extends State<TryScreen> {
     if (strokes.any((s) => s.isNotEmpty)) {
       try {
         r = await rec.recognize(strokes,
-            useWords: _wordsReady, angleHint: _angleHint, refHint: _refHint);
+            useWords: _wordsReady,
+            angleHint: _angleHint,
+            refHint: _refHint,
+            oneLine: _flow);
       } catch (_) {}
     }
     _busy = false;
@@ -427,7 +430,7 @@ class _TryScreenState extends State<TryScreen> {
               ]
           ],
         });
-        if (_history.length > 25) _history.removeAt(0);
+        if (_history.length > 15) _history.removeAt(0);
         _ink.removeFirst(k);
       }
     });

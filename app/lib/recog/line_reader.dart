@@ -223,11 +223,10 @@ List<Fraction> findFractions(Strokes strokes) {
     // side with the letter at its start, above and below it. A fraction
     // bar sits centred under its top: both parts must lie near its middle.
     {
-      final partsBox = Box([
-        for (final j in [...num, ...den]) strokes[j]
-      ]);
       final lo = bar.x0 + 0.2 * bar.w, hi = bar.x1 - 0.2 * bar.w;
-      if (partsBox.cx < lo || partsBox.cx > hi) continue;
+      final nc = Box([for (final j in num) strokes[j]]).cx;
+      final dc = Box([for (final j in den) strokes[j]]).cx;
+      if (nc < lo || nc > hi || dc < lo || dc > hi) continue;
     }
     // Pull in strokes that belong to the numerator/denominator above/below
     // those already found (e.g. a tall digit reaching past the window).
@@ -248,7 +247,8 @@ set debugFractions(bool v) => _dbgFrac = v;
 /// Writing height measured in the last [readPad] call (0 if none).
 double seenRef = 0;
 
-List<List<Item>> readPad(SymbolModel net, Strokes strokes, {double? refHint}) {
+List<List<Item>> readPad(SymbolModel net, Strokes strokes,
+    {double? refHint, bool oneLine = false}) {
   _refFloor =
       refHint != null && refHint > 0 ? math.max(8.0, 0.7 * refHint) : 8.0;
   seenRef = 0;
@@ -277,7 +277,11 @@ List<List<Item>> readPad(SymbolModel net, Strokes strokes, {double? refHint}) {
       centres.add(b.cy);
     }
   }
-  final lines = lineIndices(boxes, centres: centres);
+  // Continuous writing reads one word or phrase at a time: never split it
+  // into lines (a slanted word's first letter can sit lower than the rest).
+  final lines = oneLine
+      ? [List.generate(boxes.length, (i) => i)]
+      : lineIndices(boxes, centres: centres);
   final out = <List<Item>>[];
   for (final l in lines) {
     final items = <Item>[];
