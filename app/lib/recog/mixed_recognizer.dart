@@ -338,8 +338,18 @@ class MixedRecognizer {
                 .replaceAllMapped(RegExp(r'([0-9])°'), (m) => '${m[1]}0')
                 .replaceAll('°', '০');
           }
-          if (it.script != 0 && allowScripts) {
-            t = toScript(t.replaceAll(' ', ''), it.script > 0);
+          if (it.script != 0) {
+            final flat = t.replaceAll(' ', '');
+            // A small raised 0 after digits is usually just the last 0 of a
+            // number written small (৩০০ not ৩০⁰). Other raised digits stay
+            // powers: they are written that way on purpose.
+            final zero = RegExp(r'^[০0oO°]$').hasMatch(flat);
+            if (zero && !allowScripts) {
+              final latin = RegExp(r'[0-9]$').hasMatch(buf.toString());
+              t = latin ? '0' : '০';
+            } else {
+              t = toScript(flat, it.script > 0);
+            }
           }
           buf.write(t);
           chunks.add(Chunk(t, false));
