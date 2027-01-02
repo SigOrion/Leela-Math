@@ -374,6 +374,10 @@ class _TryScreenState extends State<TryScreen> {
     final strokes = merge ? [..._lastStrokes!, ...padStrokes] : padStrokes;
     rec.vocab = _vocab();
     rec.pairs = _pairs();
+    final q = _question.text;
+    rec.allowScripts =
+        RegExp(r'বর্গ|ঘন|ঘাত|সূচক|মূল|[²³^√]|x|y|M|D').hasMatch(q) || _qi < 0;
+    rec.allowDegree = RegExp(r'ডিগ্রি|কোণ|°|তাপ').hasMatch(q);
     rec.numbers = {
       for (final m in RegExp(r'[০-৯0-9]+').allMatches(_context))
         m[0]!.replaceAllMapped(

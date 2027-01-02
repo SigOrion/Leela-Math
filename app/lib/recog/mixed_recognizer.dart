@@ -150,6 +150,10 @@ class MixedRecognizer {
   /// read number, so a student's wrong number stays as written.
   Set<String> numbers = {};
 
+  /// Powers/subscripts and the degree sign only where the question can
+  /// need them; otherwise a small raised ০ is just ০ (৩০০ not ৩০°).
+  bool allowScripts = true, allowDegree = true;
+
   /// Text already on the line before the cursor (context for ML Kit and
   /// for word pairs).
   String lineContext = '';
@@ -329,7 +333,12 @@ class MixedRecognizer {
             t = '';
           }
           if (t.isEmpty) t = '?';
-          if (it.script != 0) {
+          if (!allowDegree) {
+            t = t
+                .replaceAllMapped(RegExp(r'([0-9])°'), (m) => '${m[1]}0')
+                .replaceAll('°', '০');
+          }
+          if (it.script != 0 && allowScripts) {
             t = toScript(t.replaceAll(' ', ''), it.script > 0);
           }
           buf.write(t);
