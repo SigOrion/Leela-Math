@@ -26,3 +26,4 @@ flutter:
   assets:
     - assets/symbol_model.json
     - assets/symbols.tflite
+    - assets/patterns.json

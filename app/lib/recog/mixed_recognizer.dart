@@ -147,7 +147,8 @@ class MixedRecognizer {
 
   /// Words that follow a number: a short unclear piece right after a
   /// number is most likely one of these.
-  static const unitWords = {
+  /// Also filled from the collected solution patterns (assets/patterns.json).
+  static final unitWords = <String>{
     'টি',
     'টা',
     'জন',

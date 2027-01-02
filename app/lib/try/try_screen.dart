@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/rendering.dart';
 
 import '../ink/ink_canvas.dart';
@@ -80,7 +81,28 @@ class _TryScreenState extends State<TryScreen> {
     FeedbackSender.flushSaved(); // reports kept while offline
   }
 
+  /// Word pairs and words collected from Bengali model solutions of job
+  /// exam chapters (assets/patterns.json, built by
+  /// training/build_patterns.py). Tie-breakers only, like the question's.
+  Set<String> _patPairs = {}, _patVocab = {}, _before = {}, _objNext = {};
+
+  Future<void> _loadPatterns() async {
+    try {
+      final d = jsonDecode(await rootBundle.loadString('assets/patterns.json'))
+          as Map<String, dynamic>;
+      Set<String> g(String k) => {for (final x in d[k] as List) x as String};
+      _patPairs = g('pairs');
+      _patVocab = g('vocab');
+      _before = g('before_object');
+      _objNext = g('object_next');
+      MixedRecognizer.unitWords.addAll(g('after_number'));
+    } catch (e) {
+      debugPrint('patterns: $e');
+    }
+  }
+
   Future<void> _init() async {
+    await _loadPatterns();
     final rec = MixedRecognizer(await mathWorker);
     var ready = false;
     try {
@@ -260,6 +282,7 @@ class _TryScreenState extends State<TryScreen> {
       ].join(' । ');
 
   Set<String> _vocab() => {
+        ..._patVocab,
         for (final w in '$_context $_common'.split(_split))
           if (w.isNotEmpty) ...[
             w,
@@ -281,7 +304,19 @@ class _TryScreenState extends State<TryScreen> {
         out.add('${ws[i]} ${ws[i + 1]}');
       }
     }
-    return out;
+    // {obj} slots: nouns of the question around the collected words,
+    // e.g. টি কলমের, কলমের দাম.
+    for (final w in _question.text.split(_split)) {
+      final n = w.replaceAll(RegExp(r'^[0-9০-৯]+'), '');
+      if (n.length < 2) continue;
+      for (final b in _before) {
+        out.add('$b $n');
+      }
+      for (final a in _objNext) {
+        out.add('$n $a');
+      }
+    }
+    return out..addAll(_patPairs);
   }
 
   void _backspace() {
