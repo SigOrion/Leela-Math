@@ -1,0 +1,439 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Leela Math মডেল পরীক্ষা</title>
+<meta name="claude:search" content="A handwriting test pad for the Leela Math recognizer. Write a number or a short math expression with a finger, in any direction, and the page shows it as typed Unicode text with each symbol's confidence, running entirely in the browser. Deep green header, wide white writing pad, Bengali interface.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@700&family=Inter:wght@400;600&family=Noto+Sans+Bengali:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0f1714);--ink:light-dark(#10201b,#e9f2ee);--muted:light-dark(#4d615a,#a9bbb4);--green:#00463c;--lime:#e6f5c8;--coral:#ff6f59;--pad:#ffffff;--line:light-dark(#d5ded9,#2c3a35);--bar:light-dark(#e9efe9,#1d2925)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,"Noto Sans Bengali",system-ui,sans-serif;overflow-x:clip;overscroll-behavior:none}
+header{background:var(--green);color:#fff;padding:18px 16px 16px}
+header h1{font:700 30px/1.05 "Inter Tight","Noto Sans Bengali",sans-serif;margin:0 0 6px}
+header p{margin:0;color:var(--lime);font-size:15px}
+main{max-width:560px;margin:0 auto;padding:14px 16px 28px}
+#wrap{position:relative;width:100%;height:min(46vh,420px);margin:0 auto}
+canvas#pad{width:100%;height:100%;background:var(--pad);border:2px solid var(--line);border-radius:14px;touch-action:none;display:block}
+#hint{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#9aa9a3;font-size:18px;pointer-events:none;text-align:center;padding:20px}
+.bar{display:flex;gap:8px;margin:12px 0}
+button{font:600 16px Inter,"Noto Sans Bengali",sans-serif;min-height:46px;padding:0 16px;border-radius:12px;border:2px solid var(--line);background:transparent;color:var(--ink)}
+button.main{background:var(--green);border-color:var(--green);color:#fff;flex:1}
+button:focus-visible{outline:3px solid var(--coral);outline-offset:2px}
+#res{display:grid;gap:8px;margin-top:6px}
+.row{display:grid;grid-template-columns:64px minmax(0,1fr) 56px;align-items:center;gap:10px}
+.g{font:600 34px/1 "Noto Sans Bengali",Inter,serif;text-align:center}
+.track{height:14px;background:var(--bar);border-radius:7px;overflow:hidden}
+.fill{height:100%;background:var(--green)}
+.row.top .fill{background:var(--coral)}
+.pct{text-align:end;font-variant-numeric:tabular-nums;color:var(--muted)}
+.name{font-size:13px;color:var(--muted)}
+#seen{display:flex;align-items:center;gap:10px;margin-top:14px;color:var(--muted);font-size:13px}
+#seen canvas{width:64px;height:64px;image-rendering:pixelated;border-radius:6px;background:#000}
+.note{margin-top:18px;padding:12px 14px;border-inline-start:4px solid var(--coral);background:var(--bar);border-radius:6px;font-size:15px}
+.note ul{margin:6px 0 0;padding-inline-start:20px}
+#out{min-height:64px;margin:6px 0 4px;padding:10px 14px;border-radius:12px;background:var(--bar);font:600 34px/1.2 "Noto Sans Bengali",Inter,serif;overflow-wrap:anywhere}
+#out:empty::before{content:"—";color:var(--muted)}
+#meta{font-size:13px;color:var(--muted);margin-bottom:8px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
+.chip{border:1px solid var(--line);border-radius:10px;padding:4px 8px;font-size:14px;display:flex;gap:6px;align-items:baseline}
+.chip b{font:600 20px "Noto Sans Bengali",Inter,serif}.chip span{color:var(--muted);font-size:12px}
+.chip.low{border-color:var(--coral)}
+#fb{margin:0 0 12px}.fbrow{display:flex;flex-wrap:wrap;gap:8px}.fbrow input{flex:1 1 160px;min-height:44px;font-size:16px;padding:0 10px;border:1px solid var(--line);border-radius:10px;background:transparent;color:inherit}
+#fbmsg{font-size:13px;color:var(--muted);margin-top:4px}
+#ms{font-size:13px;color:var(--muted)}
+</style>
+</head>
+<body>
+<header>
+  <h1>মডেল পরীক্ষা v0.2</h1>
+  <p>একটা সংখ্যা বা ছোট রাশি লিখুন, যেমন ১২৫ বা 3x+5=20। যেকোনো দিকে বাঁকা বা উল্টো করে লিখলেও চলবে।</p>
+</header>
+<main>
+  <div id="wrap"><canvas id="pad"></canvas><div id="hint">এখানে লিখুন</div></div>
+  <div class="bar">
+    <button id="undo">এক দাগ মুছুন</button>
+    <button id="clear" class="main">মুছে নতুন লিখুন</button>
+  </div>
+  <div id="out"></div>
+  <div id="meta"></div>
+  <div class="chips" id="chips"></div>
+  <div id="fb" hidden>
+    <div class="fbrow">
+      <button id="fbok">ঠিক হয়েছে ✓</button>
+      <input id="fbwant" placeholder="ভুল হলে সঠিকটা লিখুন" autocomplete="off">
+      <button id="fbbad" class="main">ভুল, পাঠান</button>
+    </div>
+    <div id="fbmsg"></div>
+  </div>
+  <div id="seen"><canvas id="mini" width="48" height="48"></canvas><span>প্রথম চিহ্নটা মডেল এভাবে দেখে (৪৮×৪৮)।</span></div>
+  <div class="note">
+    পরীক্ষামূলক সংস্করণ v0.2:
+    <ul>
+      <li>এক লাইনের সংখ্যা ও রাশি চেনে। ভগ্নাংশ (উপরে-নিচে), বাংলা শব্দ আর একাধিক লাইন এখনো নয়।</li>
+      <li>লেখার ক্রম দেখে দিক বোঝে, তাই উল্টো করে লিখলেও শুরু থেকে শেষ দিকে লিখুন।</li>
+      <li>একটা মাত্র চিহ্ন বাঁকা করে লিখলে 6/9 এর মতো জোড়া আলাদা করা যায় না; পাশে আরেকটা চিহ্ন থাকলে দিক নিশ্চিত হয়।</li>
+      <li>কমা, ৳, t আর ! এখনো শেখেনি। সব হিসাব আপনার ফোনেই হয়।</li>
+    </ul>
+  </div>
+</main>
+<script>
+const MODEL = /*__MODEL__*/null;
+</script>
+<script>
+{
+const GLYPHS = {"bn_0":"০","bn_1":"১","bn_2":"২","bn_3":"৩","bn_4":"৪","bn_5":"৫","bn_6":"৬","bn_7":"৭","bn_8":"৮","bn_9":"৯","en_0":"0","en_1":"1","en_2":"2","en_3":"3","en_4":"4","en_5":"5","en_6":"6","en_7":"7","en_8":"8","en_9":"9","plus":"+","minus":"−","times":"×","div":"÷","eq":"=","lt":"<","gt":">","percent":"%","colon":":","slash":"/","lparen":"(","rparen":")","sqrt":"√","var_x":"x","var_y":"y","pi":"π","neq":"≠","le":"≤","ge":"≥","pm":"±","therefore":"∴","because":"∵","deg":"°","angle":"∠","triangle":"△","theta":"θ","cap_a":"A","cap_b":"B","cap_c":"C","cap_d":"D","lbrack":"[","rbrack":"]","lbrace":"{","rbrace":"}","comma":",","taka":"৳","var_a":"a","var_b":"b","var_c":"c","var_n":"n","var_r":"r","var_t":"t","var_z":"z","dot":".","bang":"!","cup":"∪","cap":"∩","arrow":"→","cap_p":"P","cap_s":"S","var_d":"d","var_h":"h","var_m":"m"};
+// ---- float16 weights -> Float32Array ----
+function f16(b64) {
+  const bin = atob(b64), n = bin.length >> 1, out = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    const h = bin.charCodeAt(2 * i) | (bin.charCodeAt(2 * i + 1) << 8);
+    const s = h & 0x8000 ? -1 : 1, e = (h >> 10) & 31, m = h & 1023;
+    out[i] = e === 0 ? s * m * 5.960464477539063e-8 : e === 31 ? (m ? NaN : s * Infinity) : s * (1 + m / 1024) * 2 ** (e - 15);
+  }
+  return out;
+}
+const NET = MODEL && {
+  convs: MODEL.convs.map((c) => ({ shape: c.shape, w: f16(c.w), b: f16(c.b) })),
+  dense: MODEL.dense.map((d) => ({ shape: d.shape, w: f16(d.w), b: f16(d.b) })),
+  labels: MODEL.labels,
+};
+
+// ---- network (same layers as training/train_symbols.py, BN folded) ----
+function conv3(x, H, W, C, layer) {
+  const [, , cin, cout] = layer.shape, w = layer.w, b = layer.b, y = new Float32Array(H * W * cout);
+  for (let i = 0; i < H; i++) for (let j = 0; j < W; j++) {
+    const o = (i * W + j) * cout;
+    for (let k = 0; k < cout; k++) y[o + k] = b[k];
+    for (let ky = 0; ky < 3; ky++) {
+      const ii = i + ky - 1; if (ii < 0 || ii >= H) continue;
+      for (let kx = 0; kx < 3; kx++) {
+        const jj = j + kx - 1; if (jj < 0 || jj >= W) continue;
+        const xo = (ii * W + jj) * cin, wo = (ky * 3 + kx) * cin * cout;
+        for (let c = 0; c < cin; c++) {
+          const v = x[xo + c]; if (v === 0) continue;
+          const wr = wo + c * cout;
+          for (let k = 0; k < cout; k++) y[o + k] += v * w[wr + k];
+        }
+      }
+    }
+    for (let k = 0; k < cout; k++) if (y[o + k] < 0) y[o + k] = 0;
+  }
+  return y;
+}
+function pool2(x, H, W, C) {
+  const h = H >> 1, w = W >> 1, y = new Float32Array(h * w * C);
+  for (let i = 0; i < h; i++) for (let j = 0; j < w; j++) for (let c = 0; c < C; c++) {
+    const a = (r, s) => x[((2 * i + r) * W + 2 * j + s) * C + c];
+    y[(i * w + j) * C + c] = Math.max(a(0, 0), a(0, 1), a(1, 0), a(1, 1));
+  }
+  return y;
+}
+function predict(img, aspect) {
+  let x = img, H = 48, W = 48, C = 1;
+  for (let i = 0; i < 6; i++) {
+    x = conv3(x, H, W, C, NET.convs[i]); C = NET.convs[i].shape[3];
+    if (i % 2 === 1) { x = pool2(x, H, W, C); H >>= 1; W >>= 1; }
+  }
+  const feat = new Float32Array(C + 1);
+  for (let p = 0; p < H * W; p++) for (let c = 0; c < C; c++) feat[c] += x[p * C + c] / (H * W);
+  feat[C] = aspect;
+  let v = feat;
+  NET.dense.forEach((d, n) => {
+    const [ni, no] = d.shape, out = new Float32Array(no);
+    for (let k = 0; k < no; k++) out[k] = d.b[k];
+    for (let i = 0; i < ni; i++) { const a = v[i]; if (!a) continue; for (let k = 0; k < no; k++) out[k] += a * d.w[i * no + k]; }
+    if (n === 0) for (let k = 0; k < no; k++) if (out[k] < 0) out[k] = 0;
+    v = out;
+  });
+  let m = -Infinity; for (const a of v) m = Math.max(m, a);
+  let s = 0; const p = v.map((a) => (s += Math.exp(a - m), Math.exp(a - m)));
+  return p.map((a) => a / s);
+}
+
+// ---- strokes -> 48x48 image, same as training/ink_preprocess.py rasterize ----
+const IMG = 48, PAD = 4, HI = 4, LW = Math.round(2.5 * HI);
+const big = document.createElement("canvas"); big.width = big.height = IMG * HI;
+const bctx = big.getContext("2d", { willReadFrequently: true });
+function rasterize(strokes) {
+  const all = strokes.flat();
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const [x, y] of all) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
+  const sw = x1 - x0, sh = y1 - y0, scale = (IMG - 2 * PAD) / Math.max(sw, sh, 1e-3);
+  const ox = (IMG - sw * scale) / 2, oy = (IMG - sh * scale) / 2;
+  const T = ([x, y]) => [((x - x0) * scale + ox) * HI + 0.5, ((y - y0) * scale + oy) * HI + 0.5];
+  bctx.fillStyle = "#000"; bctx.fillRect(0, 0, big.width, big.height);
+  bctx.strokeStyle = bctx.fillStyle = "#fff"; bctx.lineWidth = LW; bctx.lineCap = "round"; bctx.lineJoin = "round";
+  for (const s of strokes) {
+    const p = s.map(T);
+    if (p.length === 1) { bctx.beginPath(); bctx.arc(p[0][0], p[0][1], LW / 2, 0, 7); bctx.fill(); continue; }
+    bctx.beginPath(); bctx.moveTo(p[0][0], p[0][1]); for (const q of p.slice(1)) bctx.lineTo(q[0], q[1]); bctx.stroke();
+  }
+  const d = bctx.getImageData(0, 0, big.width, big.height).data, img = new Float32Array(IMG * IMG);
+  for (let i = 0; i < IMG; i++) for (let j = 0; j < IMG; j++) {
+    let s = 0;
+    for (let r = 0; r < HI; r++) for (let c = 0; c < HI; c++) s += d[((i * HI + r) * big.width + j * HI + c) * 4];
+    img[i * IMG + j] = Math.round(s / (HI * HI)) / 255;
+  }
+  const aspect = Math.max(-4, Math.min(4, Math.log((sh + 1) / (sw + 1))));
+  return { img, aspect };
+}
+window.LM = { rasterize, predict, ready: !!NET };
+
+// ---- line recognizer: port of training/line_recognizer.py ----
+const DIGITS = new Set([...Array(10).keys()].flatMap((i) => [`en_${i}`, `bn_${i}`]));
+const TWINS = { bn_0: "en_0", en_0: "bn_0", bn_4: "en_8", en_8: "bn_4" };
+const SUP = Object.fromEntries([..."0123456789০১২৩৪৫৬৭৮৯"].map((c, i) => [c, "⁰¹²³⁴⁵⁶⁷⁸⁹"[i % 10]]));
+const ROT_AMBIG = new Set(["en_6", "en_9", "bn_6", "bn_9", "var_n", "var_d", "cap_p", "var_b", "lt", "gt", "le", "ge", "cup", "cap", "lparen", "rparen", "lbrack", "rbrack", "lbrace", "rbrace", "therefore", "because", "minus", "slash", "en_1", "bn_1", "arrow", "var_m", "var_h", "var_r", "var_t", "var_c"]);
+const median = (a) => { if (!a.length) return 0; const b = [...a].sort((x, y) => x - y), m = b.length >> 1; return b.length % 2 ? b[m] : (b[m - 1] + b[m]) / 2; };
+const ptp = (a) => Math.max(...a) - Math.min(...a);
+
+function rot(strokes, ang, c) {
+  const cs = Math.cos(ang), sn = Math.sin(ang);
+  return strokes.map((s) => s.map((p) => { const x = p[0] - c[0], y = p[1] - c[1]; return [cs * x - sn * y + c[0], sn * x + cs * y + c[1], p[2]]; }));
+}
+function eig2(a, b, d) { // symmetric [[a,b],[b,d]] -> largest eigenvalue and its vector
+  const tr = a + d, det = a * d - b * b, l1 = tr / 2 + Math.sqrt(Math.max(tr * tr / 4 - det, 0));
+  let v = Math.abs(b) > 1e-12 ? [l1 - d, b] : (a >= d ? [1, 0] : [0, 1]);
+  const n = Math.hypot(v[0], v[1]) || 1; return { l: l1, v: [v[0] / n, v[1] / n] };
+}
+function corr(a, b) {
+  const n = a.length, ma = a.reduce((s, x) => s + x, 0) / n, mb = b.reduce((s, x) => s + x, 0) / n;
+  let sab = 0, saa = 0, sbb = 0; for (let i = 0; i < n; i++) { sab += (a[i] - ma) * (b[i] - mb); saa += (a[i] - ma) ** 2; sbb += (b[i] - mb) ** 2; }
+  return saa && sbb ? sab / Math.sqrt(saa * sbb) : 0;
+}
+function lineAngle(strokes) {
+  if (strokes.length < 2) return null;
+  const cents = strokes.map((s) => [s.reduce((t, p) => t + p[0], 0) / s.length, s.reduce((t, p) => t + p[1], 0) / s.length]);
+  const sizes = strokes.map((s) => Math.max(ptp(s.map((p) => p[0])), ptp(s.map((p) => p[1])), 1));
+  const ref = median(sizes);
+  const mx = cents.reduce((t, c) => t + c[0], 0) / cents.length, my = cents.reduce((t, c) => t + c[1], 0) / cents.length;
+  const cc = cents.map((c) => [c[0] - mx, c[1] - my]);
+  let e;
+  if (cents.length > 2) {
+    const n = cc.length - 1; let a = 0, b = 0, d = 0;
+    for (const [x, y] of cc) { a += x * x; b += x * y; d += y * y; }
+    e = eig2(a / n, b / n, d / n);
+  } else {
+    const dx = cc[1][0] - cc[0][0], dy = cc[1][1] - cc[0][1]; e = eig2(dx * dx, dx * dy, dy * dy);
+  }
+  if (Math.sqrt(Math.max(e.l, 0)) < 0.45 * ref) return null;
+  let axis = e.v; const proj = cc.map((c) => c[0] * axis[0] + c[1] * axis[1]);
+  const r = ptp(proj) > 0 ? corr(proj.map((_, i) => i), proj) : 0;
+  if (!isFinite(r) || Math.abs(r) < 0.5) return null;
+  if (r < 0) axis = [-axis[0], -axis[1]];
+  return -Math.atan2(axis[1], axis[0]);
+}
+function bbox(strokes, idx) {
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+  for (const i of idx) for (const p of strokes[i]) { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]); }
+  return { x0, x1, y0, y1 };
+}
+const mkGroup = (strokes, idx, bar = false) => ({ idx, bar, ...bbox(strokes, idx), label: "", prob: 0, probs: null });
+function groupStrokes(strokes) {
+  const boxes = strokes.map((_, i) => bbox(strokes, [i]));
+  const ref = Math.max(median(boxes.map((b) => b.y1 - b.y0).filter((h) => h > 0)) || 1, 1);
+  const groups = [];
+  const order = strokes.map((_, i) => i).sort((a, b) => (boxes[a].x0 + boxes[a].x1) - (boxes[b].x0 + boxes[b].x1));
+  for (const i of order) {
+    const b = boxes[i], w = b.x1 - b.x0, h = b.y1 - b.y0;
+    const flat = w > 1.8 * ref && h < 0.35 * w;
+    let best = null;
+    if (!flat) for (const g of groups) {
+      if (g.bar) continue;
+      const ov = Math.min(b.x1, g.x1) - Math.max(b.x0, g.x0), narrow = Math.max(Math.min(w, g.x1 - g.x0), 1);
+      if (ov > 0.3 * narrow) { best = g; break; }
+    }
+    if (!best) groups.push({ ...mkGroup(strokes, [i], flat) });
+    else { best.idx.push(i); best.x0 = Math.min(best.x0, b.x0); best.x1 = Math.max(best.x1, b.x1); best.y0 = Math.min(best.y0, b.y0); best.y1 = Math.max(best.y1, b.y1); }
+  }
+  return groups.sort((a, b) => a.x0 - b.x0);
+}
+function classifyGroups(strokes, groups) {
+  for (const g of groups) {
+    const { img, aspect } = rasterize([...g.idx].sort((a, b) => a - b).map((i) => strokes[i]));
+    const p = predict(img, aspect); let k = 0; for (let i = 1; i < p.length; i++) if (p[i] > p[k]) k = i;
+    g.probs = p; g.label = NET.labels[k]; g.prob = p[k];
+  }
+}
+function mergePass(strokes, groups, ref) {
+  let changed = true;
+  while (changed && groups.length > 1) {
+    changed = false; const cands = [];
+    for (let i = 0; i + 1 < groups.length; i++) {
+      const a = groups[i], b = groups[i + 1];
+      if (b.x0 - a.x1 < 0.25 * ref && !a.bar && !b.bar) cands.push([a, b, mkGroup(strokes, [...a.idx, ...b.idx])]);
+    }
+    if (!cands.length) break;
+    classifyGroups(strokes, cands.map((c) => c[2]));
+    for (const [a, b, m] of cands.sort((x, y) => y[2].prob - x[2].prob)) {
+      const k = groups.indexOf(a);
+      if (k < 0 || groups[k + 1] !== b) continue;
+      if (m.prob > 0.85 && m.prob > Math.min(a.prob, b.prob) + 0.25) { groups.splice(k, 2, m); changed = true; }
+    }
+  }
+  return groups;
+}
+function bestOf(g, banned) {
+  const ks = [...g.probs.keys()].sort((a, b) => g.probs[b] - g.probs[a]);
+  for (const k of ks) if (!banned.includes(NET.labels[k])) return [NET.labels[k], g.probs[k]];
+  return [g.label, g.prob];
+}
+const isLetter = (l) => l.startsWith("var_") || l.startsWith("cap_");
+function applyContext(groups) {
+  if (!groups.length) return groups;
+  const tall = groups.filter((g) => DIGITS.has(g.label) || isLetter(g.label)).map((g) => g.y1 - g.y0);
+  const ref = Math.max(median(tall.length ? tall : groups.map((g) => g.y1 - g.y0)), 1);
+  const db = groups.filter((g) => DIGITS.has(g.label)).map((g) => g.y1);
+  const base = median(db.length ? db : groups.map((g) => g.y1));
+  for (const g of groups) {
+    const small = g.y1 - g.y0 < 0.3 * ref && g.x1 - g.x0 < 0.35 * ref;
+    if (small) g.label = g.y1 > base + 0.15 * ref ? "comma" : (g.y0 + g.y1) / 2 > base - 0.35 * ref ? "dot" : "deg";
+    else if (["dot", "deg", "comma"].includes(g.label)) [g.label, g.prob] = bestOf(g, ["dot", "deg", "comma"]);
+  }
+  groups.forEach((g, i) => {
+    if (g.label !== "var_x" && g.label !== "times") return;
+    const prev = i ? groups[i - 1].label : "", next = i + 1 < groups.length ? groups[i + 1].label : "";
+    g.label = (DIGITS.has(prev) || prev === "rparen") && (DIGITS.has(next) || next === "lparen") ? "times" : "var_x";
+  });
+  const bn = groups.filter((g) => g.label.startsWith("bn_") && !TWINS[g.label]).length;
+  const en = groups.filter((g) => g.label.startsWith("en_") && !TWINS[g.label]).length;
+  if (bn !== en) for (const g of groups) if (TWINS[g.label] && g.label.startsWith("bn_") !== bn > en) g.label = TWINS[g.label];
+  return groups;
+}
+function toText(groups) {
+  if (!groups.length) return "";
+  const tall = groups.filter((g) => DIGITS.has(g.label) || isLetter(g.label)).map((g) => g.y1 - g.y0);
+  const ref = Math.max(median(tall.length ? tall : groups.map((g) => g.y1 - g.y0)), 1);
+  const db = groups.filter((g) => DIGITS.has(g.label)).map((g) => g.y1);
+  const base = median(db.length ? db : groups.map((g) => g.y1));
+  let out = "", prev = null;
+  for (const g of groups) {
+    let ch = GLYPHS[g.label] || "?";
+    if (DIGITS.has(g.label) && prev && g.y1 - g.y0 < 0.7 * ref && g.y1 < base - 0.35 * ref) ch = SUP[ch] || ch;
+    if (prev && g.x0 - prev.x1 > 0.9 * ref) out += " ";
+    out += ch; prev = g;
+  }
+  return out;
+}
+function recognizeLine(input) {
+  const strokes = input.filter((s) => s.length);
+  if (!strokes.length) return { text: "", angle: 0, groups: [] };
+  const all = strokes.flat(), c = [all.reduce((t, p) => t + p[0], 0) / all.length, all.reduce((t, p) => t + p[1], 0) / all.length];
+  let ang = lineAngle(strokes); const single = ang === null;
+  let up = single ? strokes : rot(strokes, ang, c), groups = groupStrokes(up);
+  if (single && groups.length === 1) {
+    const trials = [];
+    for (let k = 0; k < 4; k++) {
+      const r = rot(strokes, k * Math.PI / 2, c), g = groupStrokes(r);
+      if (g.length !== 1) continue; classifyGroups(r, g); trials.push([k, r, g]);
+    }
+    let pick = trials.find((t) => t[0] === 0) || trials[0];
+    const best = trials.reduce((a, b) => (b[2][0].prob > a[2][0].prob ? b : a), pick);
+    if (best[0] !== 0 && best[2][0].prob > pick[2][0].prob + 0.3 && !ROT_AMBIG.has(best[2][0].label)) pick = best;
+    ang = pick[0] * Math.PI / 2; up = pick[1]; groups = pick[2];
+  } else {
+    classifyGroups(up, groups);
+    const hs = groups.map((g) => g.y1 - g.y0).filter((h) => h > 0);
+    groups = mergePass(up, groups, Math.max(median(hs.length ? hs : [1]), 1));
+  }
+  groups = applyContext(groups);
+  return { text: toText(groups), angle: ang || 0, groups };
+}
+window.LM.recognizeLine = recognizeLine;
+
+// ---- UI ----
+const pad = document.getElementById("pad"), ctx = pad.getContext("2d");
+let strokes = [], active = null, timer = null, t0 = null;
+const resize = () => {
+  const r = pad.getBoundingClientRect(), dpr = devicePixelRatio || 1;
+  pad.width = Math.round(r.width * dpr); pad.height = Math.round(r.height * dpr);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0); draw();
+};
+const draw = () => {
+  const r = pad.getBoundingClientRect();
+  ctx.clearRect(0, 0, r.width, r.height);
+  ctx.strokeStyle = ctx.fillStyle = "#10201b"; ctx.lineWidth = 4; ctx.lineCap = ctx.lineJoin = "round";
+  for (const s of strokes) {
+    if (s.length === 1) { ctx.beginPath(); ctx.arc(s[0][0], s[0][1], 2.5, 0, 7); ctx.fill(); continue; }
+    ctx.beginPath(); ctx.moveTo(s[0][0], s[0][1]); for (const p of s.slice(1)) ctx.lineTo(p[0], p[1]); ctx.stroke();
+  }
+  document.getElementById("hint").style.display = strokes.length ? "none" : "flex";
+};
+const pt = (e) => { const r = pad.getBoundingClientRect(); if (t0 === null) t0 = performance.now(); return [e.clientX - r.left, e.clientY - r.top, Math.round(performance.now() - t0)]; };
+pad.addEventListener("pointerdown", (e) => {
+  if (active !== null) return; active = e.pointerId; try { pad.setPointerCapture(e.pointerId); } catch {}
+  clearTimeout(timer); strokes.push([pt(e)]); draw(); e.preventDefault();
+});
+pad.addEventListener("pointermove", (e) => {
+  if (e.pointerId !== active) return;
+  const s = strokes[strokes.length - 1];
+  const evs = e.getCoalescedEvents?.() || [];
+  for (const ev of (evs.length ? evs : [e])) {
+    const p = pt(ev), q = s[s.length - 1];
+    if (Math.abs(p[0] - q[0]) >= 0.5 || Math.abs(p[1] - q[1]) >= 0.5) s.push(p);
+  }
+  draw(); e.preventDefault();
+});
+const up = (e) => { if (e.pointerId !== active) return; active = null; clearTimeout(timer); timer = setTimeout(run, 600); };
+pad.addEventListener("pointerup", up); pad.addEventListener("pointercancel", up);
+
+const out = document.getElementById("out"), meta = document.getElementById("meta"), chips = document.getElementById("chips");
+const mini = document.getElementById("mini").getContext("2d");
+const esc = (t) => String(t).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+function run() {
+  if (!strokes.length || !NET) { out.textContent = ""; meta.textContent = ""; chips.innerHTML = ""; return; }
+  const t = performance.now();
+  const r = recognizeLine(strokes); window.LMlast = { strokes, r };
+  out.textContent = r.text;
+  const deg = Math.round(((-r.angle * 180 / Math.PI) % 360 + 540) % 360 - 180);
+  meta.textContent = `লেখার দিক: ${Math.abs(deg) < 8 ? "সোজা" : deg + "° ঘোরানো"} · ${r.groups.length}টা চিহ্ন · ${Math.round(performance.now() - t)} ms`;
+  chips.innerHTML = r.groups.map((g) => `<div class="chip${g.prob < 0.6 ? " low" : ""}"><b>${esc(GLYPHS[g.label] || g.label)}</b><span>${Math.round(g.prob * 100)}%</span></div>`).join("");
+  if (r.groups[0]) {
+    const c = r.groups[0], all = strokes.flat(), cx = [all.reduce((s, p) => s + p[0], 0) / all.length, all.reduce((s, p) => s + p[1], 0) / all.length];
+    const up2 = rot(strokes, r.angle, cx);
+    const { img } = rasterize([...c.idx].sort((a, b) => a - b).map((i) => up2[i]));
+    const id = mini.createImageData(48, 48);
+    for (let i = 0; i < 48 * 48; i++) { const v = img[i] * 255; id.data.set([v, v, v, 255], i * 4); }
+    mini.putImageData(id, 0, 0);
+  }
+}
+document.getElementById("clear").addEventListener("click", () => { strokes = []; t0 = null; run(); draw(); });
+document.getElementById("undo").addEventListener("click", () => { strokes.pop(); draw(); run(); });
+addEventListener("resize", resize); resize();
+window.LMreset = () => { strokes = []; t0 = null; run(); draw(); };
+if (!NET) out.textContent = "মডেল ফাইল যোগ করা হয়নি।";
+}
+</script>
+<script>
+{
+  const fb = document.getElementById("fb"), msg = document.getElementById("fbmsg"), want = document.getElementById("fbwant");
+  let db = null, sent = 0;
+  window.claude?.use?.("db").then((d) => { db = d; if (d) fb.hidden = false; }).catch(() => {});
+  async function save(ok) {
+    const cur = window.LMlast;
+    if (!db || !cur || !cur.strokes.length) { msg.textContent = "আগে কিছু লিখুন।"; return; }
+    if (!ok && !want.value.trim()) { msg.textContent = "সঠিকটা লিখে তারপর পাঠান।"; want.focus(); return; }
+    const pad = document.getElementById("pad").getBoundingClientRect();
+    const doc = {
+      ok, want: ok ? cur.r.text : want.value.trim(), got: cur.r.text,
+      angle: Math.round(cur.r.angle * 180 / Math.PI),
+      groups: cur.r.groups.map((g) => [g.label, Math.round(g.prob * 100), g.idx.length]),
+      strokes: JSON.stringify(cur.strokes.map((s) => s.map((p) => [Math.round(p[0]), Math.round(p[1]), p[2]]))),
+      pad: [Math.round(pad.width), Math.round(pad.height)], model: "v0.2", at: new Date().toISOString(),
+    };
+    msg.textContent = "পাঠানো হচ্ছে…";
+    try {
+      await db.doc("feedback/" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6)).set(doc);
+      sent++; msg.textContent = `জমা হয়েছে, ধন্যবাদ (${sent}টা)। নতুন করে লিখুন।`; want.value = ""; window.LMreset?.();
+    } catch (e) { msg.textContent = "জমা হয়নি: " + (e && e.message ? e.message : "অজানা সমস্যা"); }
+  }
+  document.getElementById("fbok").addEventListener("click", () => save(true));
+  document.getElementById("fbbad").addEventListener("click", () => save(false));
+}
+</script>
+</body>
+</html>
