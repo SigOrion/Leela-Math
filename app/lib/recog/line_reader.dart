@@ -219,6 +219,16 @@ List<Fraction> findFractions(Strokes strokes) {
       ]}');
     }
     if (touching >= num.length + den.length) continue;
+    // The tail of ি (in টি, কি…) is a long flat stroke that runs off to one
+    // side with the letter at its start, above and below it. A fraction
+    // bar sits centred under its top: both parts must lie near its middle.
+    {
+      final partsBox = Box([
+        for (final j in [...num, ...den]) strokes[j]
+      ]);
+      final lo = bar.x0 + 0.2 * bar.w, hi = bar.x1 - 0.2 * bar.w;
+      if (partsBox.cx < lo || partsBox.cx > hi) continue;
+    }
     // Pull in strokes that belong to the numerator/denominator above/below
     // those already found (e.g. a tall digit reaching past the window).
     out.add(Fraction(i, num, den));
@@ -554,10 +564,25 @@ List<Item> readLine(SymbolModel net, Strokes line0, {double? refH}) {
       final d = _deg(line[i]);
       final crossesNext = i + 1 < n && _cross(line[i], line[i + 1]);
       final crossesPrev = i > 0 && _cross(line[i], line[i - 1]);
+      // The tail of ি starts right at its stem; a slash stands apart.
+      var joined = false;
+      for (final e in [line[i].first, line[i].last]) {
+        for (var j = 0; j < n && !joined; j++) {
+          if (j == i) continue;
+          for (final q in line[j]) {
+            final dx = q.x - e.x, dy = q.y - e.y;
+            if (dx * dx + dy * dy < (0.3 * ref) * (0.3 * ref)) {
+              joined = true;
+              break;
+            }
+          }
+        }
+      }
       if (d > 100 &&
           d < 160 &&
           !crossesNext &&
           !crossesPrev &&
+          !joined &&
           alone(i, const [])) {
         final r = rasterize([line[i]]);
         final p = net.predict(r.img, r.aspect);

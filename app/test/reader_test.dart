@@ -15,18 +15,33 @@ void main() {
     for (final c in jsonDecode(File(path).readAsStringSync()) as List) {
       final strokes = [
         for (final s in c['strokes'])
-          [for (final p in s) P((p[0] as num).toDouble(), (p[1] as num).toDouble(), (p[2] as num).toInt())]
+          [
+            for (final p in s)
+              P((p[0] as num).toDouble(), (p[1] as num).toDouble(),
+                  (p[2] as num).toInt())
+          ]
       ];
       debugFractions = Platform.environment['DBG'] != null;
       final (up, ang) = straighten(strokes);
-      if (Platform.environment['DBG'] != null) { print('angle $ang'); for (final s in up) { final b = Box([s]); print('  x ${b.x0.round()}-${b.x1.round()} y ${b.y0.round()}-${b.y1.round()}'); } }
+      if (Platform.environment['DBG'] != null) {
+        print('angle $ang');
+        for (final s in up) {
+          final b = Box([s]);
+          print(
+              '  x ${b.x0.round()}-${b.x1.round()} y ${b.y0.round()}-${b.y1.round()}');
+        }
+      }
       final desc = [
         for (final l in readPad(net, up))
-          l.map((it) => it.op != null
-              ? '[${it.op} ${(it.prob * 100).round()}]'
-              : it.num != null
-                  ? 'frac(${it.num!.length}/${it.den!.length})'
-                  : it.script != 0 ? '${it.script > 0 ? 'sup' : 'sub'}(${it.ink!.length})' : 'ink(${it.ink!.length})').join(' ')
+          l
+              .map((it) => it.op != null
+                  ? '[${it.op} ${(it.prob * 100).round()}]'
+                  : it.num != null
+                      ? 'frac(${it.num!.length}/${it.den!.length})'
+                      : it.script != 0
+                          ? '${it.script > 0 ? 'sup' : 'sub'}(${it.ink!.length})'
+                          : 'ink(${it.ink!.length})')
+              .join(' ')
       ].join(' | ');
       print('${c['id']} want ${c['want']}  ->  $desc');
     }

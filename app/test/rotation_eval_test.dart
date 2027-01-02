@@ -53,7 +53,8 @@ void main() {
           total++;
           if (got == target) ok++;
           if (got != target) {
-            print('${c['id']} @${deg}°: $got  (want $target) est ${(st.$2 * 180 / math.pi).round()}');
+            print(
+                '${c['id']} @${deg}°: $got  (want $target) est ${(st.$2 * 180 / math.pi).round()}');
           }
         }
       }

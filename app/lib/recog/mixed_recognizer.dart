@@ -110,6 +110,10 @@ const mathWords = {
 };
 
 final _numRe = RegExp(r'^[0-9০-৯.,]+$');
+final _digitRe = RegExp(r'[0-9০-৯]');
+String _toBn(String s) =>
+    s.replaceAllMapped(RegExp(r'[0-9]'), (m) => '০১২৩৪৫৬৭৮৯'[int.parse(m[0]!)]);
+String _stem(String w) => w.replaceAll(RegExp(r'(ের|র|কে|তে|টি|টা|ো)$'), '');
 final _bnLetter = RegExp(r'[\u0985-\u09B9\u09CE\u09DC-\u09DF]');
 
 const _bnDigits = '০১২৩৪৫৬৭৮৯';
@@ -136,16 +140,40 @@ class MixedRecognizer {
   /// Words from the question being solved (names, units, objects).
   Set<String> vocab = {};
 
+  /// Word pairs ("a b") likely in this question's answer: the question and
+  /// a model solution. A reading that continues such a pair is preferred
+  /// when ML Kit is unsure; it never replaces clearly written ink.
+  Set<String> pairs = {};
+
+  /// Numbers likely in the answer (from the question and its solution).
+  /// They only win over a garbled reading, never over another clearly
+  /// read number, so a student's wrong number stays as written.
+  Set<String> numbers = {};
+
+  /// Text already on the line before the cursor (context for ML Kit and
+  /// for word pairs).
+  String lineContext = '';
+
   /// Picks among ML Kit's readings. The first reading wins unless another
   /// is clearly more sensible here: a known word from the question or the
   /// math word list, or a plain number where a number must stand (next to
   /// an operator, in a fraction). Numbers are never taken from the
   /// question, so a student's wrong number is not turned into a right one.
-  String _pick(List<String> cands, bool mathy) {
+  String _pick(List<String> cands, bool mathy, [String pre = '']) {
     if (cands.isEmpty) return '';
+    final before = pre.trim().split(RegExp(r'\s+'));
+    final prevWord = before.isEmpty ? '' : before.last;
     double score(String c, int rank) {
       var sc = -0.6 * rank;
       final words = c.split(RegExp(r'\s+')).where((w) => w.isNotEmpty).toList();
+      if (words.isNotEmpty && prevWord.isNotEmpty) {
+        final f = words.first;
+        if (!_digitRe.hasMatch(f) &&
+            (pairs.contains('$prevWord $f') ||
+                pairs.contains('${_stem(prevWord)} ${_stem(f)}'))) {
+          sc += 1.0;
+        }
+      }
       if (words.isNotEmpty &&
           words.every((w) =>
               _numRe.hasMatch(w) ||
@@ -154,8 +182,10 @@ class MixedRecognizer {
           words.any((w) => !_numRe.hasMatch(w))) {
         sc += 1.5;
       }
+      final flat = c.replaceAll(' ', '');
+      if (_numRe.hasMatch(flat) && numbers.contains(_toBn(flat))) sc += 0.9;
       if (mathy) {
-        if (_numRe.hasMatch(c.replaceAll(' ', ''))) sc += 1.5;
+        if (_numRe.hasMatch(flat)) sc += 1.5;
         if (_bnLetter.hasMatch(c)) sc -= 1.0;
       }
       return sc;
@@ -170,7 +200,59 @@ class MixedRecognizer {
         bestS = sc;
       }
     }
-    return cands[best];
+    return _nearWords(cands[best]);
+  }
+
+  /// A word one letter away from a word of the question (বিক্সি for
+  /// বিক্রি, কলা for কলম) is almost surely that word misread: use the
+  /// question's spelling. Numbers are never touched.
+  String _nearWords(String text) => nearWordsFor(text, vocab);
+
+  static String nearWordsFor(String text, Set<String> vocab) {
+    if (vocab.isEmpty) return text;
+    return text.split(' ').map((w) {
+      if (w.length < 3 ||
+          _digitRe.hasMatch(w) ||
+          !_bnLetter.hasMatch(w) ||
+          vocab.contains(w) ||
+          mathWords.contains(w)) {
+        return w;
+      }
+      String? hit;
+      for (final v in vocab) {
+        if (v.length < 3 || (v.length - w.length).abs() > 1) continue;
+        if (_digitRe.hasMatch(v)) continue;
+        if (_edit1(w, v)) {
+          if (hit != null && hit != v) return w; // two close words: unsure
+          hit = v;
+        }
+      }
+      return hit ?? w;
+    }).join(' ');
+  }
+
+  static bool _edit1(String a, String b) {
+    if (a == b) return false;
+    if (a.length == b.length) {
+      var d = 0;
+      for (var i = 0; i < a.length; i++) {
+        if (a.codeUnitAt(i) != b.codeUnitAt(i) && ++d > 1) return false;
+      }
+      return d == 1;
+    }
+    final (s, l) = a.length < b.length ? (a, b) : (b, a);
+    var i = 0, j = 0, skipped = false;
+    while (i < s.length && j < l.length) {
+      if (s.codeUnitAt(i) == l.codeUnitAt(j)) {
+        i++;
+        j++;
+      } else {
+        if (skipped) return false;
+        skipped = true;
+        j++;
+      }
+    }
+    return true;
   }
 
   Future<String> _readInk(Strokes ink, String pre, {bool mathy = false}) async {
@@ -182,10 +264,13 @@ class MixedRecognizer {
               for (final p in s) mlkit.StrokePoint(x: p.x, y: p.y, t: p.t)
             ]
       ];
+    final ctx =
+        [lineContext.trim(), pre.trim()].where((x) => x.isNotEmpty).join(' ');
+    final tail = ctx.length > 20 ? ctx.substring(ctx.length - 20) : ctx;
     final c = await _ink.recognize(m,
         context: mlkit.DigitalInkRecognitionContext(
-            preContext: pre.isEmpty ? null : pre));
-    return _pick([for (final x in c) x.text.trim()], mathy);
+            preContext: tail.isEmpty ? null : tail));
+    return _pick([for (final x in c) x.text.trim()], mathy, ctx);
   }
 
   Future<MixedResult> recognize(Strokes input,

@@ -62,6 +62,9 @@ class _TryScreenState extends State<TryScreen> {
   final _scroll = ScrollController();
   final _lineKey = GlobalKey();
   final _shotKey = GlobalKey();
+
+  /// Ink and reading of each piece on the page, oldest first, for reports.
+  final _history = <Map<String, Object?>>[];
   static const _lineStyle = TextStyle(
       fontSize: 24, fontWeight: FontWeight.w600, color: Colors.black87);
   static const _linePad = EdgeInsets.symmetric(horizontal: 12, vertical: 8);
@@ -230,13 +233,55 @@ class _TryScreenState extends State<TryScreen> {
     return by > y1(l) - 0.3 * lh && by - y1(l) < 0.9 * lh;
   }
 
+  /// Model solutions for the built-in questions (words only matter: they
+  /// tell which word tends to follow which; numbers are never taken).
+  static const solutions = [
+    'দোকানে কলম ছিল ৩৫০টি। বিক্রি হলো ১২৫টি। বাকি থাকল ৩৫০ − ১২৫ = ২২৫টি। '
+        'পরে আনা হলো ৭৫টি। এখন দোকানে কলম আছে ২২৫ + ৭৫ = ৩০০টি। উত্তর ৩০০টি কলম।',
+    '১টি খাতার দাম ৪৫ টাকা। ১২টি খাতার দাম ৪৫ × ১২ = ৫৪০ টাকা। উত্তর ৫৪০ টাকা।',
+    '৮টি কলমের দাম ৯৬ টাকা। ১টি কলমের দাম ৯৬ ÷ ৮ = ১২ টাকা। '
+        '৫টি কলমের দাম ১২ × ৫ = ৬০ টাকা। উত্তর ৬০ টাকা।',
+    '৬টি খাতার দাম ৪৫ × ৬ = ২৭০ টাকা। বাকি রইল ৫০০ − ২৭০ = ২৩০ টাকা। '
+        'প্রত্যেকে পেল ২৩০ ÷ ৫ = ৪৬ টাকা। উত্তর ৪৬ টাকা।',
+  ];
+
+  /// Common words in written solutions, whatever the question.
+  static const _common =
+      'ধরি মোট বাকি রইল থাকল আছে ছিল হলো হল পেল দাম টাকা টি জন '
+      'দিন ঘণ্টা মিনিট কিমি মিটার উত্তর অতএব সুতরাং প্রত্যেকে একটি ১টি '
+      'গুণ ভাগ যোগ বিয়োগ লাভ ক্ষতি শতকরা অনুপাত';
+
+  static final _split = RegExp(r'[\s,।?!.;:()=+−×÷]+');
+
+  String get _context => [
+        _question.text,
+        if (_qi >= 0 && _qi < solutions.length) solutions[_qi],
+      ].join(' । ');
+
   Set<String> _vocab() => {
-        for (final w in _question.text.split(RegExp(r'[\s,।?!.;:()]+')))
+        for (final w in '$_context $_common'.split(_split))
           if (w.isNotEmpty) ...[
             w,
             w.replaceAll(RegExp(r'(ের|র|কে|তে|টি|টা)$'), '')
           ]
       };
+
+  /// Which word follows which in the question and its model solution.
+  Set<String> _pairs() {
+    final out = <String>{};
+    for (final sentence in _context.split(RegExp(r'[।?!]'))) {
+      final ws = sentence
+          .split(_split)
+          .where((w) => w.isNotEmpty)
+          .map((w) => w.replaceAll(RegExp(r'^[0-9০-৯]+'), '')) // ৩৫০টি → টি
+          .where((w) => w.isNotEmpty)
+          .toList();
+      for (var i = 0; i + 1 < ws.length; i++) {
+        out.add('${ws[i]} ${ws[i + 1]}');
+      }
+    }
+    return out;
+  }
 
   void _backspace() {
     final text = _line.text;
@@ -328,6 +373,19 @@ class _TryScreenState extends State<TryScreen> {
     final merge = _flow && _lastStrokes != null && _barUnderLast(padStrokes);
     final strokes = merge ? [..._lastStrokes!, ...padStrokes] : padStrokes;
     rec.vocab = _vocab();
+    rec.pairs = _pairs();
+    rec.numbers = {
+      for (final m in RegExp(r'[০-৯0-9]+').allMatches(_context))
+        m[0]!.replaceAllMapped(
+            RegExp(r'[0-9]'), (d) => '০১২৩৪৫৬৭৮৯'[int.parse(d[0]!)])
+    };
+    rec.lineContext = _flow
+        ? _line.text.substring(
+            0,
+            _line.selection.isValid
+                ? _line.selection.start.clamp(0, _line.text.length)
+                : _line.text.length)
+        : '';
     MixedResult? r;
     if (strokes.any((s) => s.isNotEmpty)) {
       try {
@@ -355,6 +413,17 @@ class _TryScreenState extends State<TryScreen> {
         if (r.ref > 0) _refHint = r.ref;
         _lastStrokes = strokes;
         _lastResult = r;
+        _history.add({
+          'text': t,
+          'angle': r.angle,
+          'strokes': [
+            for (final st in strokes)
+              [
+                for (final p in st) [p.x.round(), p.y.round(), p.t]
+              ]
+          ],
+        });
+        if (_history.length > 25) _history.removeAt(0);
         _ink.removeFirst(k);
       }
     });
@@ -557,6 +626,7 @@ class _TryScreenState extends State<TryScreen> {
       question: _question.text,
       result: _lastResult ?? _result,
       build: Updater.build,
+      pieces: List.of(_history),
     );
     if (!mounted) return;
     setState(() => _fbMsg =
@@ -591,6 +661,7 @@ class _TryScreenState extends State<TryScreen> {
       _qi = i;
       _question.text = text ?? questions[i];
       _lines.clear();
+      _history.clear();
       _line.clear();
       _lastStrokes = null;
       _result = null;

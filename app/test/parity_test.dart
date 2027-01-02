@@ -17,7 +17,11 @@ void main() {
     for (final c in cases) {
       final strokes = [
         for (final s in c['strokes'])
-          [for (final p in s) P((p[0] as num).toDouble(), (p[1] as num).toDouble(), (p[2] as num).toInt())]
+          [
+            for (final p in s)
+              P((p[0] as num).toDouble(), (p[1] as num).toDouble(),
+                  (p[2] as num).toInt())
+          ]
       ];
       final r = recognizeLine(net, strokes);
       if (r.text == c['py']) {

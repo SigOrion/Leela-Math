@@ -24,12 +24,14 @@ class FeedbackSender {
     String question = '',
     MixedResult? result,
     int build = 0,
+    List<Map<String, Object?>> pieces = const [],
   }) =>
       _post({
         'note': note,
         'question': question,
         'lines': [...lines, if (current.isNotEmpty) current],
-        'strokes': _strokesJson(strokes),
+        // The pad's ink now, and each piece already read on the page.
+        'strokes': {'pad': _strokesJson(strokes), 'pieces': pieces},
         'details': {
           'current': current,
           'last_read': result?.text,
